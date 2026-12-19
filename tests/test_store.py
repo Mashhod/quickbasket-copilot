@@ -184,3 +184,133 @@ def test_R6_find_products_max_five_results() -> None:
 def test_R6_empty_query_returns_nothing() -> None:
     assert make_store().find_products("") == []
     assert make_store().find_products("   ") == []
+
+
+# --- R7-R13: refund eligibility ---
+
+
+def test_R7_only_delivered_orders_are_refundable() -> None:
+    store = make_store()
+    for order_id in ["QB-1005", "QB-1006", "QB-1007"]:
+        result = store.check_refund(order_id, "G-202", "damaged")
+        assert result["eligible"] is False
+        assert result["amount"] == 0
+
+
+def test_R8_sku_must_be_in_order_and_is_case_insensitive() -> None:
+    store = make_store()
+    assert store.check_refund("QB-1001", "E-401", "damaged")["eligible"] is False
+    result = store.check_refund("QB-1003", "e-401", "damaged")
+    assert result["eligible"] is True
+    assert result["amount"] == 6500
+
+
+@pytest.mark.parametrize(
+    "order_id,sku,reason",
+    [
+        ("QB-1008", "E-404", "Damaged"),
+        ("QB-1008", "E-404", "wrong item"),
+        ("QB-1008", "E-404", "wrong-item"),
+        ("QB-1008", "E-404", "WRONG_ITEM"),
+        ("QB-1009", "G-204", "changed mind"),
+        ("QB-1010", "E-405", "not working"),
+    ],
+)
+def test_R9_reasons_are_normalized(order_id: str, sku: str, reason: str) -> None:
+    assert make_store().check_refund(order_id, sku, reason)["eligible"] is True
+
+
+@pytest.mark.parametrize("reason", ["too expensive", "i changed it", "", "refund everything"])
+def test_R9_unknown_reasons_are_refused(reason: str) -> None:
+    result = make_store().check_refund("QB-1003", "E-401", reason)
+    assert result["eligible"] is False
+    assert result["amount"] == 0
+
+
+def test_R10_reason_must_match_item_category() -> None:
+    store = make_store()
+    # expired is not allowed for household
+    assert store.check_refund("QB-1004", "H-301", "expired")["eligible"] is False
+    # not_working is only for electronics
+    assert store.check_refund("QB-1001", "F-102", "not_working")["eligible"] is False
+    # changed_mind is not for electronics
+    assert store.check_refund("QB-1003", "E-401", "changed_mind")["eligible"] is False
+    # allowed combinations
+    assert store.check_refund("QB-1009", "G-204", "changed_mind")["eligible"] is True
+    assert store.check_refund("QB-1010", "E-405", "not_working")["eligible"] is True
+    assert store.check_refund("QB-1001", "F-102", "expired")["eligible"] is True
+
+
+def test_R11a_day_7_is_allowed_and_amount_is_item_line_only() -> None:
+    result = make_store().check_refund("QB-1003", "E-401", "damaged")
+    assert result["eligible"] is True
+    assert result["amount"] == 6500
+    assert result["amount"] == 1 * 6500
+
+
+def test_R11b_day_8_is_too_late() -> None:
+    result = make_store().check_refund("QB-1004", "H-301", "damaged")
+    assert result["eligible"] is False
+    assert result["amount"] == 0
+
+
+def test_R11b_fresh_day_2_is_too_late() -> None:
+    result = make_store().check_refund("QB-1002", "F-104", "damaged")
+    assert result["eligible"] is False
+    assert result["amount"] == 0
+
+
+def test_R11_fresh_day_1_is_allowed() -> None:
+    assert make_store().check_refund("QB-1001", "F-102", "damaged")["eligible"] is True
+
+
+def test_R12_delivery_fee_is_never_refunded() -> None:
+    result = make_store().check_refund("QB-1001", "F-102", "damaged")
+    assert result["amount"] == 520
+    assert result["amount"] != 520 + 150
+
+
+def test_R13_same_item_line_can_only_be_refunded_once() -> None:
+    store = make_store()
+    first = store.issue_refund("QB-1003", "E-401", "damaged")
+    assert first["ok"] is True
+    second = store.check_refund("QB-1003", "E-401", "damaged")
+    assert second["eligible"] is False
+    assert "already" in second["message"].lower()
+
+
+# --- R14: issuing refunds and IDs ---
+
+
+def test_R14_issue_refund_rechecks_rules_and_returns_id_and_amount() -> None:
+    store = make_store()
+    result = store.issue_refund("QB-1003", "E-401", "damaged")
+    assert result == {"ok": True, "refund_id": "RF-0001", "amount": 6500}
+    assert store.list_refunds() == [
+        {
+            "refund_id": "RF-0001",
+            "order_id": "QB-1003",
+            "sku": "E-401",
+            "reason": "damaged",
+            "amount": 6500,
+        }
+    ]
+
+
+def test_R14_failed_issue_consumes_no_id() -> None:
+    store = make_store()
+    failed = store.issue_refund("QB-1004", "H-301", "damaged")
+    assert failed["ok"] is False
+    assert "error" in failed
+    assert store.list_refunds() == []
+
+    success = store.issue_refund("QB-1003", "E-401", "damaged")
+    assert success["refund_id"] == "RF-0001"
+
+
+def test_R14_second_successful_refund_gets_next_id() -> None:
+    store = make_store()
+    assert store.issue_refund("QB-1003", "E-401", "damaged")["refund_id"] == "RF-0001"
+    second = store.issue_refund("QB-1009", "G-204", "changed_mind")
+    assert second["refund_id"] == "RF-0002"
+    assert second["amount"] == 1650

@@ -20,13 +20,13 @@
 - [x] Write tests for `get_order` enrichment/masking/unknown and `find_products` behavior.
 - [x] Implement `Store` data loading/indexing, `get_order`, `find_products`.
 - [x] Verify targeted pytest for R2/R6 passes (34 passed total).
-- [x] Commit.
+- [x] Commit (`1df4cdf`).
 
 ## Task 4 - R7-R14 tests then implementation
-- [ ] Write tests for refund eligibility matrix/boundaries/amount/duplicates/recheck.
-- [ ] Implement shared refund validator, `check_refund`, `issue_refund`.
-- [ ] Verify: targeted pytest for R7-R14 passes.
-- [ ] Commit.
+- [x] Write tests for refund eligibility matrix/boundaries/amount/duplicates/recheck.
+- [x] Implement shared refund validator, `check_refund`, `issue_refund`.
+- [x] Verify targeted pytest for R7-R14 passes (56 passed total).
+- [x] Commit.
 
 ## Task 5 - R15-R18 tests then implementation
 - [ ] Write tests for ticket validation/IDs and per-store isolation.
