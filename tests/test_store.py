@@ -101,3 +101,86 @@ def test_R5_mixed_pii_in_note() -> None:
     assert "0300-1234567" not in masked
     assert "a@b.com" not in masked
     assert "12345-1234567-1" not in masked
+
+
+# --- R2: order lookup and enrichment ---
+
+
+def test_R2_get_order_returns_enriched_order() -> None:
+    order = make_store().get_order("QB 1001")
+    assert order is not None
+    assert order["order_id"] == "QB-1001"
+    assert set(order) == {
+        "order_id",
+        "customer_name",
+        "phone",
+        "area",
+        "note",
+        "status",
+        "placed_on",
+        "delivered_on",
+        "items",
+        "delivery_fee",
+        "total",
+    }
+    assert order["customer_name"] == "Ayesha Siddiqui"
+    assert order["area"] == "Gulshan-e-Iqbal"
+    assert order["status"] == "delivered"
+    assert order["placed_on"] == "2026-12-19"
+    assert order["delivered_on"] == "2026-12-20"
+    assert order["delivery_fee"] == 150
+    assert order["total"] == 3020
+    assert order["items"] == [
+        {
+            "sku": "F-102",
+            "name": "Fresh milk (1 litre)",
+            "category": "fresh",
+            "qty": 2,
+            "price": 260,
+            "line_total": 520,
+        },
+        {
+            "sku": "G-201",
+            "name": "Basmati rice (5 kg)",
+            "category": "grocery",
+            "qty": 1,
+            "price": 2350,
+            "line_total": 2350,
+        },
+    ]
+
+
+@pytest.mark.parametrize("order_id", ["QB-9999", "QB-10", "nonsense", ""])
+def test_R2_unknown_order_returns_none(order_id: str) -> None:
+    assert make_store().get_order(order_id) is None
+
+
+# --- R6: product search ---
+
+
+def test_R6_find_products_by_partial_name_case_insensitive() -> None:
+    results = make_store().find_products("BASMATI")
+    assert len(results) == 1
+    assert results[0]["sku"] == "G-201"
+    assert set(results[0]) == {"sku", "name", "category", "price", "in_stock"}
+    assert results[0]["price"] == 2350
+    assert results[0]["in_stock"] is True
+
+
+def test_R6_find_products_by_sku_case_insensitive() -> None:
+    results = make_store().find_products("e-401")
+    assert len(results) == 1
+    assert results[0]["sku"] == "E-401"
+    assert results[0]["name"] == "Electric kettle"
+    assert results[0]["category"] == "electronics"
+    assert results[0]["price"] == 6500
+
+
+def test_R6_find_products_max_five_results() -> None:
+    results = make_store().find_products("a")
+    assert len(results) <= 5
+
+
+def test_R6_empty_query_returns_nothing() -> None:
+    assert make_store().find_products("") == []
+    assert make_store().find_products("   ") == []

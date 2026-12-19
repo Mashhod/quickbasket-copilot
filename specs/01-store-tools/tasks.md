@@ -14,13 +14,13 @@
 - [x] Write tests for order ID normalization and PII masking (including QB-1018 note case).
 - [x] Implement `normalize_order_id` and `mask_pii` (and `check_input` contract).
 - [x] Verify targeted pytest for R1/R3/R4/R5 passes (25 passed).
-- [x] Commit.
+- [x] Commit (`bf99d7f`).
 
 ## Task 3 - R2/R6 tests then implementation
-- [ ] Write tests for `get_order` enrichment/masking/unknown and `find_products` behavior.
-- [ ] Implement `Store` data loading/indexing, `get_order`, `find_products`.
-- [ ] Verify: targeted pytest for R2/R6 passes.
-- [ ] Commit.
+- [x] Write tests for `get_order` enrichment/masking/unknown and `find_products` behavior.
+- [x] Implement `Store` data loading/indexing, `get_order`, `find_products`.
+- [x] Verify targeted pytest for R2/R6 passes (34 passed total).
+- [x] Commit.
 
 ## Task 4 - R7-R14 tests then implementation
 - [ ] Write tests for refund eligibility matrix/boundaries/amount/duplicates/recheck.
