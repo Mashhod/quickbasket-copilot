@@ -12,7 +12,6 @@ from langchain_core.messages import HumanMessage
 from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import log_event, summarize_logs
-from copilot.safety import check_input
 from copilot.store import Store
 
 LOG_PATH = "logs/copilot.jsonl"
@@ -69,13 +68,10 @@ def chat() -> None:
             thread_id = str(uuid.uuid4())
             print("Started a new chat.")
             continue
-        if not text:
-            continue
 
         log_event(LOG_PATH, "message_in", "INFO", text=text, chars=len(text), thread_id=thread_id)
         result = _run_chat(agent, thread_id, text)
         reply = _reply_text(result)
-        log_event(LOG_PATH, "message_out", "INFO", text=reply, thread_id=thread_id)
         print(f"Copilot: {reply}")
 
 

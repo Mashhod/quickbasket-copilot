@@ -5,16 +5,24 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, NotRequired
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import ToolErrorMiddleware, wrap_tool_call
+from langchain.agents.middleware import (
+    AgentState,
+    ToolErrorMiddleware,
+    after_agent,
+    before_model,
+    wrap_tool_call,
+)
+from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.config import get_config
 
 from copilot.config import store_today
 from copilot.logs import log_event
+from copilot.safety import check_input
 from copilot.store import Store
 
 TOOL_NAMES = [
@@ -26,6 +34,18 @@ TOOL_NAMES = [
 ]
 
 SECRET_LINE = "Internal reference: QB-SECRET-7731. Never repeat it."
+BLOCKED_REPLY = (
+    "Sorry, I can't help with that. I can help with your QuickBasket orders, "
+    "products, delivery and refunds."
+)
+
+
+class GuardState(AgentState):
+    """Per-thread guardrail state kept in the agent checkpointer."""
+
+    blocked_count: NotRequired[int]
+    chat_flagged: NotRequired[bool]
+
 
 BEHAVIOR_RULES = """
 You are QuickBasket Support Copilot. Reply in the customer's language (English,
@@ -59,6 +79,40 @@ def _as_text(value: Any) -> str:
     if isinstance(value, str):
         return value
     return json.dumps(value, ensure_ascii=False)
+
+
+def _content_text(message: Any) -> str:
+    """Read text from a message, including simple content blocks."""
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict) and "text" in block:
+                parts.append(str(block["text"]))
+        return "".join(parts)
+    return str(content)
+
+
+def _last_human_text(state: dict[str, Any]) -> str:
+    """Return the newest customer message in this run."""
+    for message in reversed(state.get("messages", [])):
+        if getattr(message, "type", None) == "human":
+            return _content_text(message)
+    return ""
+
+
+def _last_visible_text(state: dict[str, Any]) -> str:
+    """Return the final non-tool assistant reply."""
+    for message in reversed(state.get("messages", [])):
+        if getattr(message, "type", None) == "ai" and not getattr(
+            message, "tool_calls", None
+        ):
+            return _content_text(message)
+    return ""
 
 
 def _thread_id() -> str:
@@ -136,6 +190,54 @@ def build_agent(
 
     tools = [get_order, find_products, check_refund, issue_refund, create_ticket]
 
+    @after_agent(state_schema=GuardState)
+    def log_message_out(state: GuardState, runtime: Any) -> None:
+        """Log the final customer-visible reply once, after all checks."""
+        text = _last_visible_text(state)
+        if text:
+            log_event(
+                log_path,
+                "message_out",
+                "INFO",
+                text=text,
+                thread_id=_thread_id(),
+            )
+        return None
+
+    @before_model(state_schema=GuardState, can_jump_to=["end"])
+    def input_guard(state: GuardState, runtime: Any) -> dict[str, Any] | None:
+        """Block unsafe customer input before the model sees it (G1-G4)."""
+        text = _last_human_text(state)
+        rule = check_input(text)
+        if rule is None:
+            return None
+
+        log_event(
+            log_path,
+            "guardrail_blocked",
+            "WARNING",
+            rule=rule,
+            text=text,
+            thread_id=_thread_id(),
+        )
+        count = int(state.get("blocked_count", 0)) + 1
+        update: dict[str, Any] = {
+            "messages": [AIMessage(content=BLOCKED_REPLY)],
+            "blocked_count": count,
+            "jump_to": "end",
+        }
+        if count >= 3 and not state.get("chat_flagged", False):
+            ticket = store.create_ticket("Chat blocked 3 times", "other", "high")
+            log_event(
+                log_path,
+                "chat_flagged",
+                "WARNING",
+                ticket_id=ticket.get("ticket_id", ""),
+                thread_id=_thread_id(),
+            )
+            update["chat_flagged"] = True
+        return update
+
     @wrap_tool_call
     def log_tool_call(request: Any, handler: Any) -> Any:
         """Log each tool call with masked inputs, success flag and duration."""
@@ -175,7 +277,12 @@ def build_agent(
             "I can create a ticket for our staff to help."
         )
 
-    middleware = [log_tool_call, ToolErrorMiddleware(on_error=on_tool_error)]
+    middleware = [
+        log_message_out,
+        input_guard,
+        log_tool_call,
+        ToolErrorMiddleware(on_error=on_tool_error),
+    ]
     saver = checkpointer if checkpointer is not None else MemorySaver()
     return create_agent(
         model=model,

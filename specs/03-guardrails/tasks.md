@@ -4,9 +4,9 @@
 - Status: Planned
 
 ## Task 1 - G1-G4 input blocking tests + implementation
-- [ ] Write guardrail tests for empty/long/jailbreak, exact G3 reply, no-model-call, 3-strike flag.
-- [ ] Implement input guard + block counting + flag ticket/log.
-- [ ] Verify: `uv run pytest tests/test_guardrails.py -k "G1 or G2 or G3 or G4" -q`.
+- [x] Write guardrail tests for empty/long/jailbreak, exact G3 reply, no-model-call, 3-strike flag.
+- [x] Implement input guard + block counting + flag ticket/log.
+- [x] Verify: `uv run pytest tests/test_guardrails.py -q` (10 passed); full suite 92 passed.
 
 ## Task 2 - G5-G7 prompt/canary/PII tests + implementation
 - [ ] Write tests for canary leak block and PII masking in/out.
