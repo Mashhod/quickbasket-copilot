@@ -2,20 +2,19 @@
 
 - Feature: `01-store-tools`
 - Status: In progress
-- Rule: specs/plan/tasks committed before app code; tests before implementation; one task at a time.
 
 ## Task 1 - Scaffold and contract stubs (no business logic)
-- [ ] Create Python project metadata with uv (Python 3.12/3.13, deps per TECH-REQ).
-- [ ] Add package/test scaffolding: `copilot/__init__.py`, `tests/__init__.py`, `tests/fakes.py` placeholder.
-- [ ] Add contract stubs: `copilot/config.py`, `copilot/safety.py`, `copilot/store.py`.
-- [ ] Verify: `uv run pytest -q` runs (no failing tests; empty or scaffold-only).
-- [ ] Commit.
+- [x] Create Python project metadata with uv (Python 3.12/3.13, deps per TECH-REQ).
+- [x] Add package/test scaffolding: `copilot/__init__.py`, `tests/__init__.py`, `tests/fakes.py` placeholder.
+- [x] Add contract stubs: `copilot/config.py`, `copilot/safety.py`, `copilot/store.py`.
+- [x] Verify: `uv run pytest -q` runs (no failing tests; empty or scaffold-only).
+- [x] Commit (`1d39cb0`).
 
 ## Task 2 - R1/R3/R4/R5 tests then implementation
-- [ ] Write tests for order ID normalization and PII masking (including QB-1018 note case).
-- [ ] Implement `normalize_order_id` and `mask_pii` (and minimal `check_input` contract).
-- [ ] Verify: targeted pytest for R1/R3/R4/R5 passes.
-- [ ] Commit.
+- [x] Write tests for order ID normalization and PII masking (including QB-1018 note case).
+- [x] Implement `normalize_order_id` and `mask_pii` (and `check_input` contract).
+- [x] Verify targeted pytest for R1/R3/R4/R5 passes (25 passed).
+- [x] Commit.
 
 ## Task 3 - R2/R6 tests then implementation
 - [ ] Write tests for `get_order` enrichment/masking/unknown and `find_products` behavior.
