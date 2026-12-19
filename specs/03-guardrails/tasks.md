@@ -1,0 +1,25 @@
+﻿# Tasks - Feature 3: Guardrails and evaluations
+
+- Feature: `03-guardrails`
+- Status: Planned
+
+## Task 1 - G1-G4 input blocking tests + implementation
+- [ ] Write guardrail tests for empty/long/jailbreak, exact G3 reply, no-model-call, 3-strike flag.
+- [ ] Implement input guard + block counting + flag ticket/log.
+- [ ] Verify: `uv run pytest tests/test_guardrails.py -k "G1 or G2 or G3 or G4" -q`.
+
+## Task 2 - G5-G7 prompt/canary/PII tests + implementation
+- [ ] Write tests for canary leak block and PII masking in/out.
+- [ ] Implement prompt hardening, leak check, PII masking middleware.
+- [ ] Verify: targeted pytest for G5-G7 passes.
+
+## Task 3 - G8-G10 approval/limits tests + implementation
+- [ ] Write tests for issue_refund approval, reject path, limits, Python recheck.
+- [ ] Implement HITL + model/tool limits + CLI approval resume.
+- [ ] Verify: `uv run pytest tests/test_guardrails.py -q`.
+
+## Task 4 - G11-G12 eval runner and report
+- [ ] Implement `evals/run_evals.py`.
+- [ ] Run evals with real model (quota-aware, after offline tests pass).
+- [ ] Save `evals/results.md` (scores + case tables, first 120 chars reply).
+- [ ] Verify: report exists and shows targets.
