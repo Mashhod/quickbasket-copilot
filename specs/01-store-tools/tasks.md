@@ -1,7 +1,7 @@
 ﻿# Tasks - Feature 1: Store tools and privacy
 
 - Feature: `01-store-tools`
-- Status: In progress
+- Status: Done
 
 ## Task 1 - Scaffold and contract stubs (no business logic)
 - [x] Create Python project metadata with uv (Python 3.12/3.13, deps per TECH-REQ).
@@ -26,13 +26,13 @@
 - [x] Write tests for refund eligibility matrix/boundaries/amount/duplicates/recheck.
 - [x] Implement shared refund validator, `check_refund`, `issue_refund`.
 - [x] Verify targeted pytest for R7-R14 passes (56 passed total).
-- [x] Commit.
+- [x] Commit (`7e7d994`).
 
 ## Task 5 - R15-R18 tests then implementation
-- [ ] Write tests for ticket validation/IDs and per-store isolation.
-- [ ] Implement `create_ticket`, `list_tickets`, `list_refunds`.
-- [ ] Verify: `uv run pytest -q` all passes.
-- [ ] Commit.
+- [x] Write tests for ticket validation/IDs and per-store isolation.
+- [x] Implement `create_ticket`, `list_tickets`, `list_refunds`.
+- [x] Verify: `uv run pytest -q` all passes (72 passed).
+- [x] Commit.
 
 ## Deferred (by dependency/order)
 - S7 "fake model works inside an agent that calls one tool" -> Feature 2 (agent exists there).

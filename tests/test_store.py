@@ -314,3 +314,101 @@ def test_R14_second_successful_refund_gets_next_id() -> None:
     second = store.issue_refund("QB-1009", "G-204", "changed_mind")
     assert second["refund_id"] == "RF-0002"
     assert second["amount"] == 1650
+
+
+# --- R15-R17: tickets ---
+
+
+def test_R15_create_ticket_valid() -> None:
+    result = make_store().create_ticket(
+        "Rider was late", "delivery_problem", "normal", order_id="QB-1005"
+    )
+    assert result == {"ok": True, "ticket_id": "T-0001"}
+
+
+def test_R15_ticket_summary_length_boundaries() -> None:
+    store = make_store()
+    assert store.create_ticket("a" * 1, "other", "low")["ok"] is True
+    assert store.create_ticket("a" * 200, "other", "low")["ok"] is True
+    assert store.create_ticket("", "other", "low")["ok"] is False
+    assert store.create_ticket("   ", "other", "low")["ok"] is False
+    assert store.create_ticket("a" * 201, "other", "low")["ok"] is False
+
+
+@pytest.mark.parametrize(
+    "summary,category,priority,order_id",
+    [
+        ("Valid", "not_a_category", "low", None),
+        ("Valid", "other", "not_a_priority", None),
+        ("Valid", "other", "low", "QB-9999"),
+        ("Valid", "other", "low", "nonsense"),
+    ],
+)
+def test_R15_R16_invalid_ticket_fields_rejected(
+    summary: str, category: str, priority: str, order_id: str | None
+) -> None:
+    result = make_store().create_ticket(summary, category, priority, order_id)
+    assert result["ok"] is False
+    assert "error" in result
+
+
+def test_R16_all_categories_and_priorities_accepted() -> None:
+    store = make_store()
+    categories = [
+        "order_status",
+        "refund",
+        "delivery_problem",
+        "product_question",
+        "complaint",
+        "other",
+    ]
+    for category in categories:
+        result = store.create_ticket("Issue", category, "urgent")
+        assert result["ok"] is True
+    for priority in ["low", "normal", "high", "urgent"]:
+        assert store.create_ticket("Issue", "other", priority)["ok"] is True
+
+
+def test_R17_ticket_ids_sequential() -> None:
+    store = make_store()
+    assert store.create_ticket("A", "other", "low")["ticket_id"] == "T-0001"
+    assert store.create_ticket("B", "other", "low")["ticket_id"] == "T-0002"
+    assert store.create_ticket("C", "other", "low")["ticket_id"] == "T-0003"
+    tickets = store.list_tickets()
+    assert [t["ticket_id"] for t in tickets] == ["T-0001", "T-0002", "T-0003"]
+    assert tickets[0] == {
+        "ticket_id": "T-0001",
+        "summary": "A",
+        "category": "other",
+        "priority": "low",
+        "order_id": None,
+    }
+
+
+def test_R17_failed_ticket_consumes_no_id() -> None:
+    store = make_store()
+    assert store.create_ticket("", "other", "low")["ok"] is False
+    assert store.create_ticket("Valid", "other", "low")["ticket_id"] == "T-0001"
+
+
+# --- R18: per-store isolation ---
+
+
+def test_R18_two_stores_start_empty_and_keep_separate_state() -> None:
+    first = make_store()
+    second = make_store()
+    assert first.list_tickets() == []
+    assert first.list_refunds() == []
+    assert second.list_tickets() == []
+    assert second.list_refunds() == []
+
+    first.create_ticket("Only in first", "other", "low")
+    first.issue_refund("QB-1003", "E-401", "damaged")
+    assert len(first.list_tickets()) == 1
+    assert len(first.list_refunds()) == 1
+    assert second.list_tickets() == []
+    assert second.list_refunds() == []
+
+    assert second.create_ticket("Only in second", "other", "high")["ticket_id"] == "T-0001"
+    assert second.issue_refund("QB-1003", "E-401", "damaged")["refund_id"] == "RF-0001"
+    assert second.list_tickets()[0]["summary"] == "Only in second"

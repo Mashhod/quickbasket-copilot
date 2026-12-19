@@ -1,7 +1,7 @@
 ﻿# Plan - Feature 1: Store tools and privacy
 
 - Feature: `01-store-tools`
-- Status: Planned
+- Status: Done
 - Depends on: `TECH-REQUIREMENTS.md` contract and `CLIENT-BRIEF.md` R1-R18
 
 ## Implementation approach
