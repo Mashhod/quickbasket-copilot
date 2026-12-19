@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-from datetime import date
 from typing import Any
 
 from dotenv import load_dotenv
+
+STORE_DATE = "2026-12-21"
 
 
 def get_model() -> Any:
@@ -43,7 +44,7 @@ def store_today() -> str:
     value = os.getenv("STORE_TODAY")
     if value:
         return value.strip()
-    return date.today().isoformat()
+    return STORE_DATE
 
 
 if __name__ == "__main__":

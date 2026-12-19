@@ -1,0 +1,134 @@
+"""Command-line interface for QuickBasket support staff."""
+
+from __future__ import annotations
+
+import sys
+import uuid
+from pathlib import Path
+from typing import Any
+
+from langchain_core.messages import HumanMessage
+
+from copilot.agent import build_agent
+from copilot.config import get_model
+from copilot.logs import log_event, summarize_logs
+from copilot.safety import check_input
+from copilot.store import Store
+
+LOG_PATH = "logs/copilot.jsonl"
+
+
+def _reply_text(result: dict[str, Any]) -> str:
+    """Return the last visible assistant message."""
+    for message in reversed(result.get("messages", [])):
+        if getattr(message, "type", None) == "ai" and not getattr(message, "tool_calls", None):
+            return str(message.content)
+    return "Sorry, I could not produce a reply."
+
+
+def _run_chat(agent: Any, thread_id: str, text: str) -> dict[str, Any]:
+    """Run one chat turn and show tool steps while it works."""
+    config = {"configurable": {"thread_id": thread_id}}
+    final: dict[str, Any] = {"messages": []}
+    for mode, payload in agent.stream(
+        {"messages": [HumanMessage(content=text)]},
+        config=config,
+        stream_mode=["updates", "custom"],
+    ):
+        if mode != "updates" or not isinstance(payload, dict):
+            continue
+        for node, state in payload.items():
+            if not isinstance(state, dict):
+                continue
+            final = state
+            if node == "tools":
+                for message in state.get("messages", []):
+                    name = getattr(message, "name", None)
+                    if name:
+                        print(f"  [tool] {name}")
+    return final
+
+
+def chat() -> None:
+    """Start the interactive staff chat."""
+    model = get_model()
+    store = Store()
+    agent = build_agent(model, store, log_path=LOG_PATH)
+    thread_id = str(uuid.uuid4())
+    print("QuickBasket Support Copilot. Type 'new' for a new chat, 'exit' to stop.")
+    while True:
+        try:
+            text = input("You: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nGoodbye.")
+            return
+        if text.lower() == "exit":
+            print("Goodbye.")
+            return
+        if text.lower() == "new":
+            thread_id = str(uuid.uuid4())
+            print("Started a new chat.")
+            continue
+        if not text:
+            continue
+
+        log_event(LOG_PATH, "message_in", "INFO", text=text, chars=len(text), thread_id=thread_id)
+        result = _run_chat(agent, thread_id, text)
+        reply = _reply_text(result)
+        log_event(LOG_PATH, "message_out", "INFO", text=reply, thread_id=thread_id)
+        print(f"Copilot: {reply}")
+
+
+def show_logs(last: int | None = None) -> None:
+    """Print the log summary or the last readable log lines."""
+    path = Path(LOG_PATH)
+    if last is None:
+        summary = summarize_logs(path)
+        for key, value in summary.items():
+            print(f"{key}: {value}")
+        return
+    if not path.exists():
+        print("No logs yet.")
+        return
+    lines = path.read_text(encoding="utf-8").splitlines()[-last:]
+    for line in lines:
+        try:
+            import json
+
+            record = json.loads(line)
+        except ValueError:
+            print(line)
+            continue
+        thread = record.get("thread_id", "-")
+        print(
+            f"{record.get('time', '')} [{record.get('level', '')}] "
+            f"{record.get('event', '')} thread={thread} "
+            f"{record.get('text', record.get('tool', record.get('reason', '')))}"
+        )
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Route CLI commands."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args:
+        print("Usage: python -m copilot.cli {chat|logs}")
+        return
+    if args[0] == "chat":
+        chat()
+    elif args[0] == "logs":
+        last: int | None = None
+        if len(args) >= 3 and args[1] == "--last":
+            try:
+                last = int(args[2])
+            except ValueError:
+                print("--last needs a number")
+                return
+        show_logs(last)
+    elif args[0] == "triage":
+        print("Ticket triage is a bonus feature and is not enabled yet.")
+    else:
+        print(f"Unknown command: {args[0]}")
+
+
+if __name__ == "__main__":
+    main()
