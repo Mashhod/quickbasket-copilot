@@ -1,7 +1,7 @@
 ﻿# Spec - Feature 1: Store tools and privacy
 
 - Feature: `01-store-tools`
-- Status: Planned (spec/plan/tasks written before code)
+- Status: Done (spec/plan/tasks written before code)
 - Source rules: `CLIENT-BRIEF.md` (R1-R18), `TECH-REQUIREMENTS.md` sections 4-6
 
 ## Goal
