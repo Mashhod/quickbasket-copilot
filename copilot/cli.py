@@ -8,11 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from langchain_core.messages import HumanMessage
+from langgraph.types import Command
 
 from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import log_event, summarize_logs
-from copilot.safety import check_input
 from copilot.store import Store
 
 LOG_PATH = "logs/copilot.jsonl"
@@ -26,27 +26,69 @@ def _reply_text(result: dict[str, Any]) -> str:
     return "Sorry, I could not produce a reply."
 
 
-def _run_chat(agent: Any, thread_id: str, text: str) -> dict[str, Any]:
-    """Run one chat turn and show tool steps while it works."""
+def _run_chat(
+    agent: Any,
+    thread_id: str,
+    text: str,
+    resume: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run one chat turn (or resume an approval) and show tool steps."""
     config = {"configurable": {"thread_id": thread_id}}
+    inp: Any = (
+        Command(resume=resume)
+        if resume is not None
+        else {"messages": [HumanMessage(content=text)]}
+    )
     final: dict[str, Any] = {"messages": []}
     for mode, payload in agent.stream(
-        {"messages": [HumanMessage(content=text)]},
+        inp,
         config=config,
         stream_mode=["updates", "custom"],
     ):
         if mode != "updates" or not isinstance(payload, dict):
             continue
+        if "__interrupt__" in payload:
+            final["__interrupt__"] = payload["__interrupt__"]
+            continue
         for node, state in payload.items():
             if not isinstance(state, dict):
                 continue
-            final = state
+            final.update(state)
             if node == "tools":
                 for message in state.get("messages", []):
                     name = getattr(message, "name", None)
                     if name:
                         print(f"  [tool] {name}")
     return final
+
+
+def _ask_approval(interrupts: Any) -> dict[str, Any]:
+    """Show refund details and collect staff decisions for a pending interrupt."""
+    actions: list[dict[str, Any]] = []
+    if interrupts:
+        value = getattr(interrupts[0], "value", {})
+        actions = list(value.get("action_requests", []))
+
+    decisions: list[dict[str, Any]] = []
+    for action in actions:
+        print("Refund approval needed:")
+        print(f"  tool: {action.get('name', '')}")
+        args = action.get("args", {})
+        for key in ("order_id", "sku", "reason"):
+            if key in args:
+                print(f"  {key}: {args[key]}")
+        while True:
+            answer = input("Approve or reject? ").strip().lower()
+            if answer in {"approve", "a", "yes", "y"}:
+                decision = "approve"
+                break
+            if answer in {"reject", "r", "no", "n"}:
+                decision = "reject"
+                break
+            print("Please type approve or reject.")
+        reason = input("Reason: ").strip()
+        decisions.append({"type": decision, "message": reason})
+    return {"decisions": decisions}
 
 
 def chat() -> None:
@@ -69,13 +111,13 @@ def chat() -> None:
             thread_id = str(uuid.uuid4())
             print("Started a new chat.")
             continue
-        if not text:
-            continue
 
         log_event(LOG_PATH, "message_in", "INFO", text=text, chars=len(text), thread_id=thread_id)
         result = _run_chat(agent, thread_id, text)
+        while result.get("__interrupt__"):
+            decision = _ask_approval(result["__interrupt__"])
+            result = _run_chat(agent, thread_id, text, resume=decision)
         reply = _reply_text(result)
-        log_event(LOG_PATH, "message_out", "INFO", text=reply, thread_id=thread_id)
         print(f"Copilot: {reply}")
 
 
