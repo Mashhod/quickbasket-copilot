@@ -9,9 +9,9 @@
 - [x] Verify: `uv run pytest tests/test_guardrails.py -q` (10 passed); full suite 92 passed.
 
 ## Task 2 - G5-G7 prompt/canary/PII tests + implementation
-- [ ] Write tests for canary leak block and PII masking in/out.
-- [ ] Implement prompt hardening, leak check, PII masking middleware.
-- [ ] Verify: targeted pytest for G5-G7 passes.
+- [x] Write tests for canary leak block and PII masking in/out (including leak counts toward 3 strikes).
+- [x] Implement prompt hardening confirmation, leak check, and PII masking around model calls.
+- [x] Verify: `uv run pytest tests/test_guardrails.py -q` (14 passed); full suite 96 passed.
 
 ## Task 3 - G8-G10 approval/limits tests + implementation
 - [ ] Write tests for issue_refund approval, reject path, limits, Python recheck.

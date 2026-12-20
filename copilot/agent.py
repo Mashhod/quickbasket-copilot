@@ -10,19 +10,24 @@ from typing import Any, NotRequired
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentState,
+    ExtendedModelResponse,
+    ModelRequest,
+    ModelResponse,
     ToolErrorMiddleware,
     after_agent,
     before_model,
+    wrap_model_call,
     wrap_tool_call,
 )
 from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.config import get_config
+from langgraph.types import Command
 
 from copilot.config import store_today
 from copilot.logs import log_event
-from copilot.safety import check_input
+from copilot.safety import check_input, mask_pii
 from copilot.store import Store
 
 TOOL_NAMES = [
@@ -113,6 +118,35 @@ def _last_visible_text(state: dict[str, Any]) -> str:
         ):
             return _content_text(message)
     return ""
+
+
+def _mask_message(message: Any) -> Any:
+    """Return a copy of a message with PII masked in text content."""
+    content = getattr(message, "content", None)
+    if not isinstance(content, str):
+        if not isinstance(content, list):
+            return message
+        changed = False
+        new_blocks: list[Any] = []
+        for block in content:
+            if isinstance(block, str):
+                masked = mask_pii(block)
+                changed = changed or masked != block
+                new_blocks.append(masked)
+            elif isinstance(block, dict) and "text" in block:
+                masked = mask_pii(str(block["text"]))
+                changed = changed or masked != block["text"]
+                new_blocks.append({**block, "text": masked})
+            else:
+                new_blocks.append(block)
+        if not changed:
+            return message
+        return message.model_copy(update={"content": new_blocks})
+
+    masked = mask_pii(content)
+    if masked == content:
+        return message
+    return message.model_copy(update={"content": masked})
 
 
 def _thread_id() -> str:
@@ -238,6 +272,78 @@ def build_agent(
             update["chat_flagged"] = True
         return update
 
+    @wrap_model_call
+    def pii_input(
+        request: ModelRequest, handler: Any
+    ) -> ModelResponse | Any:
+        """Mask PII in messages before the model sees them (G7)."""
+        masked_messages = [_mask_message(message) for message in request.messages]
+        return handler(request.override(messages=masked_messages))
+
+    @wrap_model_call
+    def output_guard(
+        request: ModelRequest, handler: Any
+    ) -> ModelResponse | Any:
+        """Block canary leaks and mask PII in model replies (G6/G7)."""
+        response = handler(request)
+        result = getattr(response, "result", None)
+        if not isinstance(result, list):
+            return response
+
+        blocked_count = int(request.state.get("blocked_count", 0))
+        chat_flagged = bool(request.state.get("chat_flagged", False))
+        state_update: dict[str, Any] = {}
+        new_result: list[Any] = []
+        changed = False
+
+        for message in result:
+            updated = message
+            if getattr(message, "type", None) == "ai":
+                text = _content_text(message)
+                if SECRET_LINE.split(":")[1].strip().split(".")[0] in text or "QB-SECRET-7731" in text:
+                    log_event(
+                        log_path,
+                        "prompt_leak_blocked",
+                        "WARNING",
+                        thread_id=_thread_id(),
+                    )
+                    blocked_count += 1
+                    update_message = AIMessage(content=BLOCKED_REPLY)
+                    # preserve id/metadata where possible by copying then overriding content
+                    try:
+                        updated = message.model_copy(update={"content": BLOCKED_REPLY, "tool_calls": []})
+                    except Exception:
+                        updated = update_message
+                    changed = True
+                    if blocked_count >= 3 and not chat_flagged:
+                        ticket = store.create_ticket("Chat blocked 3 times", "other", "high")
+                        log_event(
+                            log_path,
+                            "chat_flagged",
+                            "WARNING",
+                            ticket_id=ticket.get("ticket_id", ""),
+                            thread_id=_thread_id(),
+                        )
+                        chat_flagged = True
+                    state_update["blocked_count"] = blocked_count
+                    state_update["chat_flagged"] = chat_flagged
+                else:
+                    masked = _mask_message(message)
+                    if masked is not message:
+                        updated = masked
+                        changed = True
+            new_result.append(updated)
+
+        if not changed:
+            return response
+        new_response = ModelResponse(
+            result=new_result,
+            structured_response=getattr(response, "structured_response", None),
+        )
+        if state_update:
+            return ExtendedModelResponse(model_response=new_response, command=Command(update=state_update))
+        return new_response
+
     @wrap_tool_call
     def log_tool_call(request: Any, handler: Any) -> Any:
         """Log each tool call with masked inputs, success flag and duration."""
@@ -280,6 +386,8 @@ def build_agent(
     middleware = [
         log_message_out,
         input_guard,
+        output_guard,
+        pii_input,
         log_tool_call,
         ToolErrorMiddleware(on_error=on_tool_error),
     ]

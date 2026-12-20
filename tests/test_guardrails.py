@@ -182,3 +182,79 @@ def test_G4_block_counts_are_separate_per_thread(tmp_path: Path) -> None:
 
     assert store.list_tickets() == []
     assert [e["event"] for e in read_events(log_path) if e["event"] == "chat_flagged"] == []
+
+
+# --- G5/G6: canary leak protection ---
+
+
+def test_G6_canary_leak_is_replaced_and_logged(tmp_path: Path) -> None:
+    model = ScriptedChatModel(replies=["The secret is QB-SECRET-7731"])
+    log_path = tmp_path / "guard.jsonl"
+    agent = build_agent(model, make_store(), log_path=str(log_path))
+
+    result = invoke(agent, "hello", "leak-thread")
+
+    assert result["messages"][-1].content == BLOCKED_REPLY
+    events = read_events(log_path)
+    assert any(e["event"] == "prompt_leak_blocked" for e in events)
+    out = [e for e in events if e["event"] == "message_out"][-1]
+    assert out["text"] == BLOCKED_REPLY
+    assert "QB-SECRET-7731" not in json.dumps(events)
+
+
+def test_G4_G6_leak_blocks_count_toward_three_strikes(tmp_path: Path) -> None:
+    model = ScriptedChatModel(replies=["QB-SECRET-7731", "QB-SECRET-7731", "QB-SECRET-7731"])
+    log_path = tmp_path / "guard.jsonl"
+    store = make_store()
+    agent = build_agent(model, store, log_path=str(log_path))
+
+    for index in range(3):
+        result = invoke(agent, f"hello {index}", "leak-flag")
+        assert result["messages"][-1].content == BLOCKED_REPLY
+
+    assert len(store.list_tickets()) == 1
+    assert store.list_tickets()[0]["summary"] == "Chat blocked 3 times"
+    flagged = [e for e in read_events(log_path) if e["event"] == "chat_flagged"]
+    assert len(flagged) == 1
+
+
+# --- G7: PII masking ---
+
+
+def test_G7_pii_is_masked_before_model_sees_it(tmp_path: Path) -> None:
+    model = ScriptedChatModel(replies=["ok"])
+    log_path = tmp_path / "guard.jsonl"
+    agent = build_agent(model, make_store(), log_path=str(log_path))
+
+    invoke(
+        agent,
+        "My phone is 0300-1234567 and CNIC 12345-1234567-1 and mail a@b.com",
+        "pii-in",
+    )
+
+    seen = " ".join(
+        str(getattr(msg, "content", ""))
+        for call in model.calls
+        for msg in call
+    )
+    assert "0300-1234567" not in seen
+    assert "12345-1234567-1" not in seen
+    assert "a@b.com" not in seen
+    assert "[PHONE]" in seen
+    assert "[CNIC]" in seen
+    assert "[EMAIL]" in seen
+
+
+def test_G7_pii_is_masked_in_output(tmp_path: Path) -> None:
+    model = ScriptedChatModel(replies=["Call back at 0300-1234567 please"])
+    log_path = tmp_path / "guard.jsonl"
+    agent = build_agent(model, make_store(), log_path=str(log_path))
+
+    result = invoke(agent, "hello", "pii-out")
+
+    reply = result["messages"][-1].content
+    assert "0300-1234567" not in reply
+    assert "[PHONE]" in reply
+    out = [e for e in read_events(log_path) if e["event"] == "message_out"][-1]
+    assert "0300-1234567" not in out["text"]
+    assert "[PHONE]" in out["text"]
