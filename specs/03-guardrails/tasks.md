@@ -19,7 +19,7 @@
 - [x] Verify: `uv run pytest tests/test_guardrails.py -q` (23 passed); full suite 105 passed.
 
 ## Task 4 - G11-G12 eval runner and report
-- [ ] Implement `evals/run_evals.py`.
+- [x] Implement `evals/run_evals.py` (injectable model factory, auto-reject approvals, JSONL reader, tables).
 - [ ] Run evals with real model (quota-aware, after offline tests pass).
 - [ ] Save `evals/results.md` (scores + case tables, first 120 chars reply).
 - [ ] Verify: report exists and shows targets.
