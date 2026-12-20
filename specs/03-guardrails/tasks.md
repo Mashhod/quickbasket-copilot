@@ -20,6 +20,6 @@
 
 ## Task 4 - G11-G12 eval runner and report
 - [x] Implement `evals/run_evals.py` (injectable model factory, auto-reject approvals, JSONL reader, tables).
-- [ ] Run evals with real model (quota-aware, after offline tests pass).
-- [ ] Save `evals/results.md` (scores + case tables, first 120 chars reply).
-- [ ] Verify: report exists and shows targets.
+- [x] Run evals with real model (quota-aware, after offline tests pass): G11 11/12, G12 10/10.
+- [x] Save `evals/results.md` (scores + case tables, first 120 chars reply).
+- [x] Verify: report exists, shows targets, and contains no canary/full phone/CNIC; full suite 108 passed.
