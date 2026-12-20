@@ -14,9 +14,9 @@
 - [x] Verify: `uv run pytest tests/test_guardrails.py -q` (14 passed); full suite 96 passed.
 
 ## Task 3 - G8-G10 approval/limits tests + implementation
-- [ ] Write tests for issue_refund approval, reject path, limits, Python recheck.
-- [ ] Implement HITL + model/tool limits + CLI approval resume.
-- [ ] Verify: `uv run pytest tests/test_guardrails.py -q`.
+- [x] Write tests for issue_refund approval, reject path, limits, Python recheck, and CLI approval UX.
+- [x] Implement HITL + approval logging + model/tool limits (polite stop) + CLI approval resume.
+- [x] Verify: `uv run pytest tests/test_guardrails.py -q` (23 passed); full suite 105 passed.
 
 ## Task 4 - G11-G12 eval runner and report
 - [ ] Implement `evals/run_evals.py`.

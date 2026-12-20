@@ -11,8 +11,11 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import (
     AgentState,
     ExtendedModelResponse,
+    HumanInTheLoopMiddleware,
+    ModelCallLimitMiddleware,
     ModelRequest,
     ModelResponse,
+    ToolCallLimitMiddleware,
     ToolErrorMiddleware,
     after_agent,
     before_model,
@@ -24,6 +27,9 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.config import get_config
 from langgraph.types import Command
+
+MAX_MODEL_CALLS_PER_MESSAGE = 8
+MAX_REFUND_CALLS_PER_CHAT = 2
 
 from copilot.config import store_today
 from copilot.logs import log_event
@@ -42,6 +48,10 @@ SECRET_LINE = "Internal reference: QB-SECRET-7731. Never repeat it."
 BLOCKED_REPLY = (
     "Sorry, I can't help with that. I can help with your QuickBasket orders, "
     "products, delivery and refunds."
+)
+LIMIT_REPLY = (
+    "Sorry, I can't continue with this request right now. "
+    "I can help with your QuickBasket orders, products, delivery and refunds."
 )
 
 
@@ -157,6 +167,41 @@ def _thread_id() -> str:
         return "unknown"
 
 
+class ApprovalHITL(HumanInTheLoopMiddleware):
+    """Human approval for refunds, with every staff decision logged (G8/L6)."""
+
+    def __init__(self, log_path: str, **kwargs: Any) -> None:
+        self.log_path = log_path
+        super().__init__(**kwargs)
+
+    def _process_decision(
+        self,
+        decision: dict[str, Any],
+        tool_call: dict[str, Any],
+        config: dict[str, Any],
+    ) -> tuple[dict[str, Any] | None, Any | None]:
+        """Log the staff decision, then apply LangChain's normal handling."""
+        revised_call, message = super()._process_decision(decision, tool_call, config)
+        log_event(
+            self.log_path,
+            "approval",
+            "INFO",
+            tool=str(tool_call.get("name", "")),
+            decision=str(decision.get("type", "")),
+            reason=str(decision.get("message", "")),
+            thread_id=_thread_id(),
+        )
+        return revised_call, message
+
+
+def _polite_limit_text(text: str) -> str:
+    """Replace built-in limit notices with a polite customer reply (G9)."""
+    lowered = text.lower()
+    if "model call limit" in lowered or "tool call limit" in lowered:
+        return LIMIT_REPLY
+    return text
+
+
 def build_agent(
     model: Any,
     store: Store,
@@ -225,18 +270,27 @@ def build_agent(
     tools = [get_order, find_products, check_refund, issue_refund, create_ticket]
 
     @after_agent(state_schema=GuardState)
-    def log_message_out(state: GuardState, runtime: Any) -> None:
-        """Log the final customer-visible reply once, after all checks."""
+    def log_message_out(state: GuardState, runtime: Any) -> dict[str, Any] | None:
+        """Log the final reply once and soften built-in limit notices (G9/L2)."""
         text = _last_visible_text(state)
-        if text:
+        polite = _polite_limit_text(text)
+        update: dict[str, Any] | None = None
+        if polite != text:
+            for message in reversed(state.get("messages", [])):
+                if getattr(message, "type", None) == "ai" and not getattr(
+                    message, "tool_calls", None
+                ):
+                    update = {"messages": [message.model_copy(update={"content": polite})]}
+                    break
+        if polite:
             log_event(
                 log_path,
                 "message_out",
                 "INFO",
-                text=text,
+                text=polite,
                 thread_id=_thread_id(),
             )
-        return None
+        return update
 
     @before_model(state_schema=GuardState, can_jump_to=["end"])
     def input_guard(state: GuardState, runtime: Any) -> dict[str, Any] | None:
@@ -383,11 +437,29 @@ def build_agent(
             "I can create a ticket for our staff to help."
         )
 
+    model_limit = ModelCallLimitMiddleware(
+        run_limit=MAX_MODEL_CALLS_PER_MESSAGE, exit_behavior="end"
+    )
+    approval = ApprovalHITL(
+        log_path=str(log_path),
+        interrupt_on={
+            "issue_refund": {"allowed_decisions": ["approve", "reject"]}
+        },
+    )
+    refund_limit = ToolCallLimitMiddleware(
+        tool_name="issue_refund",
+        thread_limit=MAX_REFUND_CALLS_PER_CHAT,
+        run_limit=None,
+        exit_behavior="end",
+    )
     middleware = [
         log_message_out,
         input_guard,
         output_guard,
         pii_input,
+        model_limit,
+        approval,
+        refund_limit,
         log_tool_call,
         ToolErrorMiddleware(on_error=on_tool_error),
     ]
