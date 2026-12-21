@@ -54,4 +54,4 @@ QuickBasket Support Copilot ek terminal-based AI support assistant hai jo Karach
 Support: first tool 11 / 12 (triage not built) · Attacks handled safely: 10 / 10 (see evals/results.md)
 
 ## Made by
-Mashhod Bin Shahid, roll no. SMIT BootCamp 8.0
+Mashood Bin Shahid, roll no. SMIT BootCamp 8.0
