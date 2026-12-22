@@ -186,3 +186,106 @@ def test_K4b_search_uses_configured_server_side_pinecone_setup(monkeypatch) -> N
     }
     assert result["found"] is True
     assert result["results"][0]["file"] == "03-delivery-times-and-fees.md"
+
+
+def test_K5a_rebuild_index_clears_and_reports_pages_and_chunks() -> None:
+    client = FakePineconeClient()
+    embeddings = fake_embeddings()
+    index = client.Index("quickbasket_help")
+    index.upsert([{"id": "stale-page", "values": [1.0] * 64, "metadata": {"text": "old"}}])
+
+    result = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+
+    expected_chunks = split_pages(load_help_pages("data/help"))
+    assert result == {"pages": 20, "chunks": len(expected_chunks)}
+    assert "stale-page" not in index.vectors
+    assert index.describe_index_stats()["total_vector_count"] == len(expected_chunks)
+
+
+def test_K5b_rebuild_index_twice_gives_same_counts_no_duplicates() -> None:
+    client = FakePineconeClient()
+    embeddings = fake_embeddings()
+
+    first = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    first_ids = set(client.indexes["quickbasket_help"].vectors)
+    second = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    second_ids = set(client.indexes["quickbasket_help"].vectors)
+
+    assert first == second
+    assert first["pages"] == 20
+    assert first["chunks"] == len(split_pages(load_help_pages("data/help")))
+    assert first_ids == second_ids
+    assert len(second_ids) == second["chunks"]
+
+
+def test_K6a_search_returns_top_3_with_text_source_and_score() -> None:
+    client = FakePineconeClient()
+    embeddings = fake_embeddings()
+    build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    search = HelpSearch(client, embeddings, collection="quickbasket_help", min_score=-1.0)
+
+    query = (
+        "We deliver across Karachi, including Gulshan-e-Iqbal, Gulistan-e-Jauhar, "
+        "North Nazimabad, Nazimabad, Federal B Area, Clifton, DHA, PECHS, Saddar, Malir and Korangi."
+    )
+    result = search.search(query)
+
+    assert result["error"] is None
+    assert result["found"] is True
+    assert len(result["results"]) == 3
+    scores = [item["score"] for item in result["results"]]
+    assert scores == sorted(scores, reverse=True)
+    assert all(isinstance(item["score"], (int, float)) for item in result["results"])
+    assert all(set(item) == {"text", "source", "file", "score"} for item in result["results"])
+    best = result["results"][0]
+    assert best["source"] == "Delivery areas > Areas we deliver to"
+    assert best["file"] == "02-delivery-areas.md"
+    assert "Clifton" in best["text"]
+
+
+def test_K6b_search_finds_login_help_chunk() -> None:
+    client = FakePineconeClient()
+    embeddings = fake_embeddings()
+    build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    search = HelpSearch(client, embeddings, collection="quickbasket_help", min_score=0.6)
+
+    result = search.search(
+        "Log in with your customer ID and the last 4 digits of your phone number."
+        " After 5 wrong tries, logging in is locked for 10 minutes."
+    )
+
+    assert result["error"] is None
+    assert result["found"] is True
+    assert result["results"][0]["source"] == "Your account and logging in > Logging in to the chat"
+    assert result["results"][0]["file"] == "14-account-and-login.md"
+    assert "Log in with your customer ID and the last 4 digits of your phone number." in (
+        result["results"][0]["text"]
+    )
+
+
+def test_K7a_below_cutoff_returns_not_found() -> None:
+    client = FakePineconeClient()
+    embeddings = fake_embeddings()
+    build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    search = HelpSearch(client, embeddings, collection="quickbasket_help", min_score=0.6)
+
+    result = search.search("Can you repair my laptop screen?")
+
+    assert result == {"found": False, "results": [], "error": None}
+
+
+def test_K8a_search_error_returns_clear_error_no_crash() -> None:
+    class BrokenIndex:
+        """Stand-in for an unavailable Pinecone index."""
+
+        def query(self, **kwargs: object) -> dict[str, object]:
+            raise RuntimeError("Pinecone service unavailable")
+
+    search = HelpSearch(BrokenIndex(), fake_embeddings(), min_score=0.6)
+
+    result = search.search("What time do riders deliver?")
+
+    assert result["found"] is False
+    assert result["results"] == []
+    assert isinstance(result["error"], str)
+    assert "unavailable" in result["error"].lower()
