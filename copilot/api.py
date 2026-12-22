@@ -1,0 +1,173 @@
+﻿"""FastAPI backend for Phase 2 customer assistant."""
+
+from __future__ import annotations
+
+import secrets
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+
+from copilot.customer_agent import build_customer_agent, chat_once, check_login, load_customers
+from copilot.logs import log_event
+from copilot.tickets import detect_handover
+
+
+def _extract_bearer_token(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    prefix = "Bearer "
+    if not authorization.startswith(prefix):
+        return None
+    token = authorization[len(prefix) :].strip()
+    return token or None
+
+
+def _safe_ticket_payload(ticket: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not ticket:
+        return None
+    ticket_id = ticket.get("ticket_id")
+    status = ticket.get("status")
+    if not ticket_id or not status:
+        return None
+    return {"ticket_id": str(ticket_id), "status": str(status)}
+
+
+def _append_ticket_notice(reply: str, ticket: dict[str, Any] | None) -> str:
+    safe = _safe_ticket_payload(ticket)
+    if not safe:
+        return reply
+    notice = f"Ticket {safe['ticket_id']} ({safe['status']}). Our team replies within 24 hours."
+    if notice in reply:
+        return reply
+    base = (reply or "").rstrip()
+    if not base:
+        return notice
+    return base + "\n\n" + notice
+
+
+def _make_handover_ticket(desk: Any, customer_id: str, message: str) -> dict[str, Any] | None:
+    reason = detect_handover(message)
+    if reason is None or desk is None:
+        return None
+    summary = " ".join(str(message).split()).strip()[:200] or "Customer requested assistance"
+    try:
+        created = desk.create(
+            customer_id=customer_id,
+            reason=reason,
+            summary=summary,
+            chat_summary=summary[:500],
+        )
+    except Exception:
+        return None
+    return _safe_ticket_payload(created if isinstance(created, dict) else None)
+
+
+def create_app(
+    model: Any = None,
+    store: Any = None,
+    desk: Any = None,
+    search: Any = None,
+    customers: dict[str, dict[str, Any]] | None = None,
+    log_path: str = "logs/copilot.jsonl",
+    frontend_origin: str | None = None,
+    max_messages: int | None = None,
+) -> FastAPI:
+    """Create the customer-facing FastAPI app."""
+    app = FastAPI()
+    sessions: dict[str, dict[str, str]] = {}
+    customers_map = customers or load_customers()
+    configured_origin = frontend_origin or "http://localhost:3000"
+    agent = None
+    if model is not None and store is not None and desk is not None and search is not None:
+        agent = build_customer_agent(
+            model=model,
+            store=store,
+            desk=desk,
+            search=search,
+            customers=customers_map,
+            log_path=log_path,
+        )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[configured_origin],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    def get_session(authorization: str | None = Header(default=None)) -> dict[str, str]:
+        token = _extract_bearer_token(authorization)
+        if token is None or token not in sessions:
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        return sessions[token]
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/api/login")
+    def login(payload: dict[str, Any]) -> dict[str, str]:
+        customer_id = str(payload.get("customer_id", ""))
+        last4 = str(payload.get("last4", ""))
+        if not check_login(customers_map, customer_id, last4):
+            log_event(log_path, "login", "WARNING", customer_id=customer_id, ok=False)
+            raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
+        token = secrets.token_urlsafe(32)
+        sessions[token] = {"customer_id": customer_id}
+        customer = customers_map[customer_id]
+        log_event(log_path, "login", "INFO", customer_id=customer_id, ok=True)
+        return {"token": token, "customer_id": customer_id, "name": str(customer.get("name", ""))}
+
+    @app.post("/api/logout")
+    def logout(session: dict[str, str] = Depends(get_session), authorization: str | None = Header(default=None)) -> dict[str, bool]:
+        token = _extract_bearer_token(authorization)
+        if token and token in sessions:
+            del sessions[token]
+        return {"ok": True}
+
+    @app.get("/api/tickets")
+    def tickets(session: dict[str, str] = Depends(get_session)) -> dict[str, list[dict[str, Any]]]:
+        if desk is None:
+            return {"tickets": []}
+        rows = desk.for_customer(session["customer_id"])
+        return {"tickets": rows}
+
+    @app.post("/api/chat")
+    def chat(payload: dict[str, Any], session: dict[str, str] = Depends(get_session)) -> dict[str, Any]:
+        chat_id = str(payload.get("chat_id", ""))
+        message = str(payload.get("message", ""))
+        customer_id = session["customer_id"]
+        log_event(log_path, "message_in", "INFO", customer_id=customer_id, thread_id=f"{customer_id}:{chat_id}", text=message)
+
+        handover_ticket = _make_handover_ticket(desk, customer_id, message)
+
+        reply = "Sorry, something went wrong on our side. I can create a ticket for our team if you'd like."
+        sources: list[str] = []
+        ticket = handover_ticket
+        try:
+            if agent is None:
+                raise RuntimeError("agent unavailable")
+            result = chat_once(agent, customer_id, chat_id, message)
+            reply = str(result.get("reply", "") or "") or reply
+            sources = list(result.get("sources", []) or [])
+            ticket = _safe_ticket_payload(result.get("ticket")) or handover_ticket
+        except Exception:
+            reply = "Sorry, something went wrong on our side. I can create a ticket for our team if you'd like."
+            sources = []
+            ticket = handover_ticket
+
+        reply = _append_ticket_notice(reply, ticket)
+        log_event(log_path, "message_out", "INFO", customer_id=customer_id, thread_id=f"{customer_id}:{chat_id}", text=reply)
+        return {"chat_id": chat_id, "reply": reply, "sources": sources, "ticket": ticket}
+
+    # Keep references for later tasks / tests.
+    app.state.model = model
+    app.state.store = store
+    app.state.desk = desk
+    app.state.search = search
+    app.state.customers = customers_map
+    app.state.log_path = log_path
+    app.state.max_messages = max_messages
+    return app
