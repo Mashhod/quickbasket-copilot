@@ -11,7 +11,7 @@ from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
 from copilot.agent import build_agent
-from copilot.config import get_model
+from copilot.config import get_embeddings, get_model, get_vector_client
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store
 
@@ -149,14 +149,24 @@ def show_logs(last: int | None = None) -> None:
         )
 
 
+def rebuild_index() -> None:
+    """Rebuild the Pinecone help index from data/help and print its counts."""
+    from copilot.knowledge import build_index
+
+    result = build_index(get_vector_client(), get_embeddings())
+    print(f"Rebuilt help index: pages={result['pages']}, chunks={result['chunks']}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """Route CLI commands."""
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
-        print("Usage: python -m copilot.cli {chat|logs}")
+        print("Usage: python -m copilot.cli {chat|logs|triage|rebuild-index}")
         return
     if args[0] == "chat":
         chat()
+    elif args[0] == "rebuild-index":
+        rebuild_index()
     elif args[0] == "logs":
         last: int | None = None
         if len(args) >= 3 and args[1] == "--last":
