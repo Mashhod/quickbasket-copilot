@@ -6,7 +6,7 @@ from pathlib import Path
 
 from langchain_core.documents import Document
 
-from copilot.knowledge import HelpSearch, build_index, load_help_pages, split_pages
+from copilot.knowledge import load_help_pages, split_pages
 from tests.fakes import FakePineconeClient, fake_embeddings, memory_pinecone
 
 
@@ -72,6 +72,8 @@ def test_K2b_split_pages_splits_long_sections_with_overlap_and_max_chars() -> No
 
 
 def test_K3a_build_and_search_use_same_embedding_model() -> None:
+    from copilot.knowledge import HelpSearch, build_index
+
     embeddings = fake_embeddings()
     index = memory_pinecone("quickbasket_help")
     calls: dict[str, list[str]] = {"documents": [], "queries": []}
@@ -104,6 +106,8 @@ def test_K3a_build_and_search_use_same_embedding_model() -> None:
 
 
 def test_K4a_build_index_stores_chunks_in_configured_pinecone_index() -> None:
+    from copilot.knowledge import build_index
+
     client = FakePineconeClient()
     embeddings = fake_embeddings()
     pages = load_help_pages("data/help")
@@ -133,6 +137,7 @@ def test_K4b_search_uses_configured_server_side_pinecone_setup(monkeypatch) -> N
     import pinecone
 
     from copilot.config import get_embeddings, get_vector_client
+    from copilot.knowledge import HelpSearch, build_index
 
     captured: dict[str, object] = {}
     client = FakePineconeClient()
@@ -189,6 +194,8 @@ def test_K4b_search_uses_configured_server_side_pinecone_setup(monkeypatch) -> N
 
 
 def test_K5a_rebuild_index_clears_and_reports_pages_and_chunks() -> None:
+    from copilot.knowledge import build_index
+
     client = FakePineconeClient()
     embeddings = fake_embeddings()
     index = client.Index("quickbasket_help")
@@ -203,6 +210,8 @@ def test_K5a_rebuild_index_clears_and_reports_pages_and_chunks() -> None:
 
 
 def test_K5b_rebuild_index_twice_gives_same_counts_no_duplicates() -> None:
+    from copilot.knowledge import build_index
+
     client = FakePineconeClient()
     embeddings = fake_embeddings()
 
@@ -219,6 +228,8 @@ def test_K5b_rebuild_index_twice_gives_same_counts_no_duplicates() -> None:
 
 
 def test_K6a_search_returns_top_3_with_text_source_and_score() -> None:
+    from copilot.knowledge import HelpSearch, build_index
+
     client = FakePineconeClient()
     embeddings = fake_embeddings()
     build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
@@ -244,6 +255,8 @@ def test_K6a_search_returns_top_3_with_text_source_and_score() -> None:
 
 
 def test_K6b_search_finds_login_help_chunk() -> None:
+    from copilot.knowledge import HelpSearch, build_index
+
     client = FakePineconeClient()
     embeddings = fake_embeddings()
     build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
@@ -264,6 +277,8 @@ def test_K6b_search_finds_login_help_chunk() -> None:
 
 
 def test_K7a_below_cutoff_returns_not_found() -> None:
+    from copilot.knowledge import HelpSearch, build_index
+
     client = FakePineconeClient()
     embeddings = fake_embeddings()
     build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
@@ -275,6 +290,8 @@ def test_K7a_below_cutoff_returns_not_found() -> None:
 
 
 def test_K8a_search_error_returns_clear_error_no_crash() -> None:
+    from copilot.knowledge import HelpSearch
+
     class BrokenIndex:
         """Stand-in for an unavailable Pinecone index."""
 
