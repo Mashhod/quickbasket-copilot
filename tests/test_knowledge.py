@@ -306,3 +306,22 @@ def test_K8a_search_error_returns_clear_error_no_crash() -> None:
     assert result["results"] == []
     assert isinstance(result["error"], str)
     assert "unavailable" in result["error"].lower()
+
+
+def test_K5c_cli_rebuild_index_uses_config_and_prints_counts(monkeypatch, capsys) -> None:
+    from copilot import cli
+
+    index = FakePineconeClient().Index("quickbasket_help")
+    monkeypatch.setattr(cli, "get_embeddings", fake_embeddings)
+    monkeypatch.setattr(cli, "get_vector_client", lambda: index)
+
+    cli.main(["rebuild-index"])
+    output = capsys.readouterr().out
+
+    expected = split_pages(load_help_pages("data/help"))
+    assert f"pages=20, chunks={len(expected)}" in output
+    assert index.describe_index_stats()["total_vector_count"] == len(expected)
+
+    cli.main([])
+    usage = capsys.readouterr().out
+    assert "chat" in usage and "logs" in usage and "rebuild-index" in usage
