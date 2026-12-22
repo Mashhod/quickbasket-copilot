@@ -7,8 +7,9 @@ records every messages list it receives, and works with LangChain's
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
+from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, ToolCall
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -102,6 +103,82 @@ class ScriptedChatModel(BaseChatModel):
 def scripted_structured_reply(value: Any) -> AIMessage:
     """Wrap a scripted object for structured-output fakes."""
     return AIMessage(content="", additional_kwargs={"structured": value})
+
+
+def fake_embeddings(size: int = 64) -> DeterministicFakeEmbedding:
+    """Return deterministic offline embeddings for tests."""
+    return DeterministicFakeEmbedding(size=size)
+
+
+class FakePineconeIndex:
+    """In-memory Pinecone-like index for tests (no network)."""
+
+    def __init__(self) -> None:
+        self.vectors: dict[str, dict[str, Any]] = {}
+
+    def upsert(self, vectors: list[dict[str, Any]] | tuple[dict[str, Any], ...]) -> dict[str, int]:
+        items = list(vectors)
+        for item in items:
+            vector_id = str(item["id"])
+            self.vectors[vector_id] = {
+                "id": vector_id,
+                "values": list(item.get("values", [])),
+                "metadata": dict(item.get("metadata", {})),
+            }
+        return {"upserted_count": len(items)}
+
+    def query(
+        self,
+        *,
+        vector: list[float],
+        top_k: int = 3,
+        include_metadata: bool = True,
+        filter: dict[str, Any] | None = None,
+    ) -> dict[str, list[dict[str, Any]]]:
+        scored: list[dict[str, Any]] = []
+        for item in self.vectors.values():
+            metadata = item.get("metadata", {})
+            if filter and not all(metadata.get(k) == v for k, v in filter.items()):
+                continue
+            values = list(item.get("values", []))
+            score = sum(a * b for a, b in zip(vector, values))
+            match: dict[str, Any] = {"id": item["id"], "score": float(score)}
+            if include_metadata:
+                match["metadata"] = dict(metadata)
+            scored.append(match)
+        scored.sort(key=lambda row: row["score"], reverse=True)
+        return {"matches": scored[:top_k]}
+
+    def delete(self, ids: list[str] | None = None, delete_all: bool = False) -> dict[str, bool]:
+        if delete_all:
+            self.vectors.clear()
+        elif ids:
+            for vector_id in ids:
+                self.vectors.pop(str(vector_id), None)
+        return {"ok": True}
+
+    def describe_index_stats(self) -> dict[str, Any]:
+        return {"total_vector_count": len(self.vectors), "namespaces": {}}
+
+
+class FakePineconeClient:
+    """Minimal in-memory Pinecone-like client for config/tests."""
+
+    def __init__(self) -> None:
+        self.indexes: dict[str, FakePineconeIndex] = {}
+
+    def Index(self, name: str) -> FakePineconeIndex:  # noqa: N802 - Pinecone client shape
+        if name not in self.indexes:
+            self.indexes[name] = FakePineconeIndex()
+        return self.indexes[name]
+
+    def list_indexes(self) -> list[dict[str, str]]:
+        return [{"name": name} for name in self.indexes]
+
+
+def memory_pinecone(index_name: str = "quickbasket_help") -> FakePineconeIndex:
+    """Return an in-memory fake Pinecone index (no network)."""
+    return FakePineconeClient().Index(index_name)
 
 
 # Keep a short alias commonly used in tests.
