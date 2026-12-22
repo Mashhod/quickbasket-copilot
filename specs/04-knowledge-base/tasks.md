@@ -1,0 +1,15 @@
+﻿# Tasks: Help center knowledge base
+
+- Plan: specs/04-knowledge-base/plan.md
+
+> Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
+
+- [ ] 1 (K1, K2): Write tests for `load_help_pages`/`split_pages` (`test_K1a_help_answers_use_only_data_help_source`, `test_K2a_split_pages_keeps_title_and_heading_metadata`, `test_K2b_split_pages_splits_long_sections_with_overlap_and_max_chars`) using real `data/help/` examples. | Files: `tests/test_knowledge.py` | Done when: the 3 tests exist and fail because `copilot.knowledge`/functions are not implemented yet.
+- [ ] 2 (K3, K4): Write tests for embedding/index wiring (`test_K3a_build_and_search_use_same_embedding_model`, `test_K4a_build_index_stores_chunks_in_configured_pinecone_index`, `test_K4b_search_uses_configured_server_side_pinecone_setup`) using fake embeddings + in-memory fake Pinecone. | Files: `tests/test_knowledge.py` | Done when: the 3 tests exist and fail for the expected missing Feature 4 behavior.
+- [ ] 3 (K5): Write rebuild tests (`test_K5a_rebuild_index_clears_and_reports_pages_and_chunks`, `test_K5b_rebuild_index_twice_gives_same_counts_no_duplicates`) for `build_index(client, embeddings, collection="quickbasket_help", folder="data/help")`. | Files: `tests/test_knowledge.py` | Done when: the 2 tests exist and fail before `build_index` is implemented.
+- [ ] 4 (K6, K7, K8): Write search tests (`test_K6a_search_returns_top_3_with_text_source_and_score`, `test_K6b_search_finds_login_help_chunk`, `test_K7a_below_cutoff_returns_not_found`, `test_K8a_search_error_returns_clear_error_no_crash`) for `HelpSearch.search(query)`. | Files: `tests/test_knowledge.py` | Done when: the 4 tests exist and fail before `HelpSearch` is implemented.
+- [ ] 5 (K1, K2): Implement `load_help_pages(folder="data/help")` and `split_pages(pages, max_chars=800)` with heading metadata and 800-char chunking/overlap. | Files: `copilot/knowledge.py` | Done when: Task 1 tests pass.
+- [ ] 6 (K3, K4, K5): Implement `build_index(client, embeddings, collection="quickbasket_help", folder="data/help")` to clear/rebuild the configured Pinecone index and return `{"pages": int, "chunks": int}`. | Files: `copilot/knowledge.py` | Done when: Task 2 and Task 3 tests pass.
+- [ ] 7 (K6, K7, K8): Implement `HelpSearch(client, embeddings, collection="quickbasket_help", min_score=0.6)` and `HelpSearch.search(query)` (top 3, source+score, cutoff => not found, clear error on failure). | Files: `copilot/knowledge.py` | Done when: Task 4 tests pass.
+- [ ] 8 (K5): Add `rebuild-index` CLI command using `get_embeddings()`/`get_vector_client()` and `build_index(...)`; print pages and chunks. | Files: `copilot/cli.py` | Done when: `uv run python -m copilot.cli rebuild-index` runs the rebuild path (smoke-checked with fakes/mocked config in test or manual local check) and Phase 1 CLI commands still work.
+- [ ] Last (K1-K8): Run `uv run pytest`, then set spec status to Done. | Files: `specs/04-knowledge-base/spec.md` | Done when: all tests are green (including Phase 1) and spec status is Done.
