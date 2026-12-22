@@ -1,7 +1,7 @@
 ﻿# Spec: Help center knowledge base
 
 - Feature: 04 Knowledge base (Phase 2)
-- Status: Draft
+- Status: Done
 <!-- Draft = being written. Checked = you checked it against the brief. Done = merged. -->
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
@@ -73,3 +73,4 @@ QuickBasket customers ask common questions (delivery, refunds, payments, login, 
 ## 8. Change log
 - v1 (2026-12-22): first draft for Feature 4 (K1-K8) using real `data/help/` examples.
 - v2 (2026-12-22): clarified Pinecone (change request from Qdrant) and cutoff-equals-match decision.
+- v3 (2026-12-22): Feature 4 complete — `uv run pytest` green (127 passed), status Done.
