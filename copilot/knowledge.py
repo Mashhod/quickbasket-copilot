@@ -123,3 +123,94 @@ def _normalize(values: list[float]) -> list[float]:
     if magnitude == 0:
         return list(values)
     return [value / magnitude for value in values]
+
+
+def _index_handle(client: Any, collection: str) -> Any:
+    """Accept a Pinecone index handle or a Pinecone client with ``Index``."""
+    factory = getattr(client, "Index", None)
+    return factory(collection) if callable(factory) else client
+
+
+def build_index(
+    client: Any,
+    embeddings: Any,
+    collection: str = DEFAULT_COLLECTION,
+    folder: str | Path = DEFAULT_FOLDER,
+) -> dict[str, int]:
+    """Clear and rebuild the configured Pinecone index from help pages.
+
+    Chunk vectors are normalized so similarity scores are cosine-like, and IDs
+    are deterministic so running a rebuild twice leaves no duplicates.
+    """
+    index = _index_handle(client, collection)
+    pages = load_help_pages(folder)
+    chunks = split_pages(pages)
+    embedded = embeddings.embed_documents([chunk.page_content for chunk in chunks])
+    vectors = [
+        {
+            "id": f"chunk-{number:04d}",
+            "values": _normalize(vector),
+            "metadata": {**chunk.metadata, "text": chunk.page_content},
+        }
+        for number, (chunk, vector) in enumerate(zip(chunks, embedded), start=1)
+    ]
+
+    delete = getattr(index, "delete", None)
+    if callable(delete):
+        delete(delete_all=True)
+    for start in range(0, len(vectors), 100):
+        index.upsert(vectors=vectors[start : start + 100])
+    return {"pages": len(pages), "chunks": len(chunks)}
+
+
+class HelpSearch:
+    """Search the configured Pinecone help index using the configured embeddings."""
+
+    def __init__(
+        self,
+        client: Any,
+        embeddings: Any,
+        collection: str = DEFAULT_COLLECTION,
+        min_score: float = 0.6,
+    ) -> None:
+        self.index = _index_handle(client, collection)
+        self.embeddings = embeddings
+        self.collection = collection
+        self.min_score = min_score
+
+    def search(self, query: str) -> dict[str, Any]:
+        """Return up to 3 best help chunks, best first, above ``min_score``.
+
+        Weak matches return ``found=False`` with no results. A search failure
+        returns ``found=False`` and a clear ``error`` instead of crashing.
+        """
+        cleaned = query.strip() if isinstance(query, str) else ""
+        if not cleaned:
+            return {"found": False, "results": [], "error": None}
+        try:
+            vector = _normalize(self.embeddings.embed_query(cleaned))
+            response = self.index.query(vector=vector, top_k=3, include_metadata=True)
+            matches = response.get("matches") or []
+            results: list[dict[str, Any]] = []
+            for match in matches:
+                score = float(match.get("score", 0.0))
+                if score < self.min_score:
+                    continue
+                metadata = match.get("metadata") or {}
+                results.append(
+                    {
+                        "text": metadata.get("text", ""),
+                        "source": metadata.get("source", ""),
+                        "file": metadata.get("file", ""),
+                        "score": score,
+                    }
+                )
+        except Exception as exc:
+            return {
+                "found": False,
+                "results": [],
+                "error": f"Help center search is currently unavailable: {exc}",
+            }
+        if not results:
+            return {"found": False, "results": [], "error": None}
+        return {"found": True, "results": results, "error": None}
