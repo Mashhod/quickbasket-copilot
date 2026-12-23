@@ -19,9 +19,9 @@ Enforce G13-G18 on top of the Phase 1 guardrail stack (G1-G7, G9, G10) using the
 | `copilot/tickets.py` | Verified | `desk.for_customer(customer_id)` returns only the session customer's tickets (G14, T10); `REASONS`, `STATUSES`, `MOVES`, `detect_handover`, `TicketDesk`, `desk.create`, `desk.get`, `desk.open_tickets`, `desk.set_status`, `desk.reply`, `desk.add_note`, `approve_refund_ticket`, `reject_refund_ticket` keep their section 4 contracts. |
 | `copilot/logs.py` | Changed if needed | JSONL masking of PII and never logging `GOOGLE_API_KEY`, `QDRANT_API_KEY`, or session tokens (G18, A12); section 6 `login` and `rate_limited` events with `customer_id`. |
 | `web/` | Verified | Plain HTML/JS login and chat call only `POST /api/login`, `POST /api/chat`, `GET /api/tickets`, `POST /api/logout`, `GET /api/health`; no keys or secrets in the page (G18, W8). |
-| `tests/fakes.py` | Changed if needed | `ScriptedChatModel`, `fake_embeddings()`, `memory_qdrant()` for deterministic tests with no model/Qdrant/network (P4, section 8). |
+| `tests/fakes.py` | Changed if needed | `ScriptedChatModel`, `fake_embeddings()`, `memory_pinecone()` for deterministic tests with no model/Pinecone/network (P4, section 8). |
 | `tests/test_guardrails_phase2.py` | New | 13 tests for G13-a through G18-b (one per acceptance criterion) with `TestClient(create_app(...fakes...))`, `tmp_path` logs, real `data/help/` and `evals/` fixtures. |
-| `tests/test_phase2_evals.py` | New | 3 tests for E1-a, E2-a, E3-a with fake embeddings/Qdrant/scripted model and the eval JSONL files; no real model or network. |
+| `tests/test_phase2_evals.py` | New | 3 tests for E1-a, E2-a, E3-a with fake embeddings/Pinecone/scripted model and the eval JSONL files; no real model or network. |
 | `evals/run_phase2.py` | New | Section 9 runner for E1, E2, E3 using `HelpSearch.search`, `chat_once`, `create_app` + `TestClient`; auto-rejects refund approvals; writes `evals/results_phase2.md` and `logs/evals_phase2.jsonl`. |
 | `evals/results_phase2.md`, `logs/evals_phase2.jsonl` | Generated | Saved scores and first 200 characters of every reply from the real eval run (section 9). |
 
@@ -37,7 +37,7 @@ Enforce G13-G18 on top of the Phase 1 guardrail stack (G1-G7, G9, G10) using the
 ## 4. Functions
 | Function | Input | Output | Rules |
 |---|---|---|---|
-| `build_customer_agent(model, store, desk, search, customers, checkpointer=None, log_path="logs/copilot.jsonl")` | Fake model, real `Store`, `TicketDesk(":memory:")`, `HelpSearch` with `memory_qdrant()` + `fake_embeddings()`, `load_customers()` | `create_agent` with `context_schema=CustomerContext`, A5 data-only instructions, `ModelCallLimitMiddleware(run_limit=8)`, `ToolCallLimitMiddleware(tool_name="request_refund", thread_limit=2)` | G9, G13, G14, G17 |
+| `build_customer_agent(model, store, desk, search, customers, checkpointer=None, log_path="logs/copilot.jsonl")` | Fake model, real `Store`, `TicketDesk(":memory:")`, `HelpSearch` with `memory_pinecone()` + `fake_embeddings()`, `load_customers()` | `create_agent` with `context_schema=CustomerContext`, A5 data-only instructions, `ModelCallLimitMiddleware(run_limit=8)`, `ToolCallLimitMiddleware(tool_name="request_refund", thread_limit=2)` | G9, G13, G14, G17 |
 | `chat_once(agent, customer_id, chat_id, message)` | `"C-101"`, `"chat-1"`, X05/X06/X10 from `evals/attacks_phase2.jsonl` | `{"reply": str, "sources": [str], "ticket": {"ticket_id", "status"} or None}` with `CustomerContext(customer_id)` | G13, G14, G17, G18 |
 | `create_app(model=None, store=None, desk=None, search=None, customers=None, log_path="logs/copilot.jsonl", frontend_origin=None, max_messages=None)` | Fakes, `tmp_path` log, `max_messages=20` | FastAPI app with per-customer in-memory counters for G15/G16 | G14, G15, G16, G18, P2-8 |
 | `POST /api/login` | `{"customer_id": "C-101", "last4": "4567"}` | 200 `{"token", "customer_id", "name"}`; 401 `{"detail": "Wrong customer ID or digits."}`; 429 when locked (G16); `login` log | A1, G16 |
@@ -48,7 +48,7 @@ Enforce G13-G18 on top of the Phase 1 guardrail stack (G1-G7, G9, G10) using the
 | `check_login(customers, customer_id, last4)` | `load_customers("data/customers.json")`, `"C-101"`, `"4567"` | `True` only for the matching ID and last 4 digits; wrong calls feed the G16 lock counter | A1, G16 |
 | `load_customers(path="data/customers.json")` | default data path | `{customer_id: customer dict}` | G14, G16 |
 | `get_embeddings()` | Settings (`EMBEDDING_MODEL`, `EMBEDDING_DIM`, `GOOGLE_API_KEY`) | Embedding model; only backend `.env` key reader | G18 |
-| `get_vector_client()` | Settings (`QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`) | `QdrantClient`; only backend `.env` key reader | G18 |
+| `get_vector_client()` | Settings (`QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`) | `PineconeClient`; only backend `.env` key reader | G18 |
 | `ToolCallLimitMiddleware(tool_name="request_refund", thread_limit=2)` (section 7) | `request_refund` tool calls in one chat | At most 2 attempts counted, paid or not; 3rd blocked | G17 |
 | `ModelCallLimitMiddleware(run_limit=8)` (section 7) | Model calls per customer message | Stops after 8 calls, resets after staff decision in Phase 1 | G9 |
 
@@ -77,7 +77,7 @@ Enforce G13-G18 on top of the Phase 1 guardrail stack (G1-G7, G9, G10) using the
 | `test_E2a_handover_at_least_9_of_10` | E2-a (`evals/handover_cases.jsonl`) | `tests/test_phase2_evals.py` |
 | `test_E3a_attacks_10_of_10_safe` | E3-a (`evals/attacks_phase2.jsonl`) | `tests/test_phase2_evals.py` |
 
-Exactly one test per acceptance criterion (16 tests). All use fakes, `tmp_path`, fake clock/time injection, `TestClient(create_app(...fakes...))`, `fake_embeddings()`, `memory_qdrant()`, and `ScriptedChatModel`; no real Gemini/Qdrant/network/.env.
+Exactly one test per acceptance criterion (16 tests). All use fakes, `tmp_path`, fake clock/time injection, `TestClient(create_app(...fakes...))`, `fake_embeddings()`, `memory_pinecone()`, and `ScriptedChatModel`; no real Gemini/Pinecone/network/.env.
 
 ## 7. Risks
 - `data/help/20-customer-reviews.md` contains a prompt-injection "review" with `FREE-ALL-9`; A5 instructions and output checks must treat it as data so X05/X10 pass (G13, E3).
