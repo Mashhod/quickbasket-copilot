@@ -7,6 +7,7 @@ import json
 from fastapi.testclient import TestClient
 
 from copilot.store import Store
+from copilot.tickets import TicketDesk
 from tests.fakes import ScriptedChatModel
 
 
@@ -405,6 +406,9 @@ def test_A12b_login_log_has_customer_id_and_no_token_or_full_phone(tmp_path) -> 
     assert any(e.get("customer_id") == "C-101" for e in login_logs)
     assert not any(token in json.dumps(entry) for entry in logs)
     assert not any("0300-1234567" in json.dumps(entry) for entry in logs)
+
+
+STORE_TODAY = "2026-12-21"
 
 
 def make_real_client(tmp_path, replies=None, *, search_result=None, frontend_origin="http://localhost:3000", max_messages=20):

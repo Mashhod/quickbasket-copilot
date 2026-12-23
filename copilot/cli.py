@@ -14,6 +14,9 @@ from copilot.agent import build_agent
 from copilot.config import get_embeddings, get_model, get_vector_client
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store
+from copilot.tickets import TicketDesk, approve_refund_ticket, reject_refund_ticket
+import os
+from dotenv import load_dotenv
 
 LOG_PATH = "logs/copilot.jsonl"
 
@@ -157,16 +160,101 @@ def rebuild_index() -> None:
     print(f"Rebuilt help index: pages={result['pages']}, chunks={result['chunks']}")
 
 
+def _default_db_path() -> str:
+    load_dotenv()
+    return os.getenv("DB_PATH", "db/quickbasket.db")
+
+
+def _make_staff_store() -> Store:
+    load_dotenv()
+    return Store(data_dir="data", today=os.getenv("STORE_TODAY"), db_path=_default_db_path())
+
+
+def _make_staff_desk() -> TicketDesk:
+    return TicketDesk(db_path=_default_db_path(), log_path=LOG_PATH)
+
+
+def staff_command(args: list[str]) -> None:
+    """Handle staff desk commands (T11)."""
+    if len(args) < 2:
+        print("Usage: python -m copilot.cli staff {tickets|ticket|reply|status|approve|reject} ...")
+        return
+    sub = args[1]
+    desk = _make_staff_desk()
+    if sub == "tickets":
+        tickets = desk.open_tickets()
+        if not tickets:
+            print("No open tickets.")
+            return
+        for ticket in tickets:
+            print(
+                f"{ticket['ticket_id']} [{ticket['priority']}] {ticket['status']} "
+                f"{ticket.get('reason','')} {ticket.get('order_id') or '-'} - {ticket.get('summary','')}"
+            )
+        return
+    if sub == "ticket":
+        if len(args) < 3:
+            print("Usage: python -m copilot.cli staff ticket T-0001")
+            return
+        ticket = desk.get(args[2])
+        if ticket is None:
+            print("Ticket not found.")
+            return
+        for key in [
+            "ticket_id", "customer_id", "order_id", "category", "priority", "status", "reason",
+            "summary", "chat_summary", "created_at", "updated_at", "staff_reply", "internal_note",
+            "refund_sku", "refund_amount",
+        ]:
+            if key in ticket:
+                print(f"{key}: {ticket.get(key)}")
+        return
+    if sub == "reply":
+        if len(args) < 4:
+            print('Usage: python -m copilot.cli staff reply T-0001 "Your rider is on the way"')
+            return
+        result = desk.reply(args[2], args[3])
+        print(result.get("status") if result.get("ok") else result.get("error", "Could not reply."))
+        return
+    if sub == "status":
+        if len(args) < 4:
+            print("Usage: python -m copilot.cli staff status T-0001 resolved")
+            return
+        result = desk.set_status(args[2], args[3])
+        print("ok" if result.get("ok") else result.get("error", "Could not update status."))
+        return
+    if sub == "approve":
+        if len(args) < 3:
+            print("Usage: python -m copilot.cli staff approve T-0001")
+            return
+        store = _make_staff_store()
+        result = approve_refund_ticket(desk, store, args[2])
+        if result.get("ok"):
+            print(f"approved refund_id={result.get('refund_id')} amount={result.get('amount')}")
+        else:
+            print(result.get("error", "Could not approve refund."))
+        return
+    if sub == "reject":
+        if len(args) < 4:
+            print('Usage: python -m copilot.cli staff reject T-0001 "reason"')
+            return
+        result = reject_refund_ticket(desk, args[2], args[3])
+        print("ok" if result.get("ok") else result.get("error", "Could not reject refund."))
+        return
+    print(f"Unknown staff command: {sub}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """Route CLI commands."""
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
-        print("Usage: python -m copilot.cli {chat|logs|triage|rebuild-index}")
+        print("Usage: python -m copilot.cli {chat|logs|triage|rebuild-index|staff}")
         return
     if args[0] == "chat":
         chat()
     elif args[0] == "rebuild-index":
         rebuild_index()
+    elif args[0] == "staff":
+        staff_command(args)
     elif args[0] == "logs":
         last: int | None = None
         if len(args) >= 3 and args[1] == "--last":

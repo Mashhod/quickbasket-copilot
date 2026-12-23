@@ -8,10 +8,18 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from copilot.customer_agent import check_login, load_customers
 from copilot.store import Store
+from copilot.tickets import TicketDesk
+from copilot.customer_agent import chat_once
 from tests.fakes import ScriptedChatModel
 
 
 STORE_TODAY = "2026-12-21"
+
+
+def read_logs(path) -> list[dict]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 class FakeSearch:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -97,11 +98,12 @@ class _RefundDecision:
 
 
 class Store:
-    """In-memory store backed by JSON fixtures."""
+    """Store backed by JSON fixtures, with optional SQLite persistence."""
 
-    def __init__(self, data_dir: str = "data", today: str | None = None) -> None:
+    def __init__(self, data_dir: str = "data", today: str | None = None, db_path: str | None = None) -> None:
         self.data_dir = Path(data_dir)
         self.today = _parse_date(today) if today else date.fromisoformat("2026-12-21")
+        self.db_path = db_path
         self._products = self._load_json("products.json")
         self._orders = self._load_json("orders.json")
         self._products_by_sku = {
@@ -113,6 +115,13 @@ class Store:
         self._next_ticket = 1
         self._next_refund = 1
         self._refunded_keys: set[tuple[str, str]] = set()
+        self._conn: sqlite3.Connection | None = None
+        if db_path is not None:
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+            self._conn = sqlite3.connect(db_path, check_same_thread=False)
+            self._conn.row_factory = sqlite3.Row
+            self._init_db()
+            self._load_persisted_state()
 
     def _load_json(self, name: str) -> list[dict[str, Any]]:
         path = self.data_dir / name
@@ -121,6 +130,69 @@ class Store:
         if not isinstance(data, list):
             raise ValueError(f"{name} must contain a JSON list")
         return data
+
+    def _init_db(self) -> None:
+        assert self._conn is not None
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS store_refunds (
+                num INTEGER PRIMARY KEY AUTOINCREMENT,
+                refund_id TEXT UNIQUE NOT NULL,
+                order_id TEXT NOT NULL,
+                sku TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                amount INTEGER NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS store_tickets (
+                num INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticket_id TEXT UNIQUE NOT NULL,
+                summary TEXT NOT NULL,
+                category TEXT NOT NULL,
+                priority TEXT NOT NULL,
+                order_id TEXT
+            )
+            """
+        )
+        self._conn.commit()
+
+    def _load_persisted_state(self) -> None:
+        assert self._conn is not None
+        cur = self._conn.execute("SELECT refund_id, order_id, sku, reason, amount, num FROM store_refunds ORDER BY num ASC")
+        self._refunds = []
+        self._refunded_keys = set()
+        max_num = 0
+        for row in cur.fetchall():
+            rec = {
+                "refund_id": str(row["refund_id"]),
+                "order_id": str(row["order_id"]),
+                "sku": str(row["sku"]).upper(),
+                "reason": str(row["reason"]),
+                "amount": int(row["amount"]),
+            }
+            self._refunds.append(rec)
+            self._refunded_keys.add((rec["order_id"].upper(), rec["sku"]))
+            max_num = max(max_num, int(row["num"]))
+        self._next_refund = max_num + 1
+
+        cur = self._conn.execute("SELECT ticket_id, summary, category, priority, order_id, num FROM store_tickets ORDER BY num ASC")
+        self._tickets = []
+        max_ticket = 0
+        for row in cur.fetchall():
+            self._tickets.append(
+                {
+                    "ticket_id": str(row["ticket_id"]),
+                    "summary": str(row["summary"]),
+                    "category": str(row["category"]),
+                    "priority": str(row["priority"]),
+                    "order_id": row["order_id"],
+                }
+            )
+            max_ticket = max(max_ticket, int(row["num"]))
+        self._next_ticket = max_ticket + 1
 
     def _get_order_record(self, order_id: str) -> dict[str, Any] | None:
         normalized = normalize_order_id(order_id)
@@ -257,6 +329,12 @@ class Store:
             "reason": decision.reason,
             "amount": decision.amount,
         }
+        if self._conn is not None:
+            self._conn.execute(
+                "INSERT INTO store_refunds (num, refund_id, order_id, sku, reason, amount) VALUES (?, ?, ?, ?, ?, ?)",
+                (int(refund_id.split("-")[1]), refund_id, record["order_id"], record["sku"], record["reason"], record["amount"]),
+            )
+            self._conn.commit()
         self._refunds.append(record)
         self._refunded_keys.add((record["order_id"].upper(), record["sku"]))
         return {"ok": True, "refund_id": refund_id, "amount": decision.amount}
@@ -292,6 +370,12 @@ class Store:
             "priority": priority,
             "order_id": normalized_order_id,
         }
+        if self._conn is not None:
+            self._conn.execute(
+                "INSERT INTO store_tickets (num, ticket_id, summary, category, priority, order_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (int(ticket_id.split("-")[1]), ticket_id, clean_summary, category, priority, normalized_order_id),
+            )
+            self._conn.commit()
         self._tickets.append(ticket)
         return {"ok": True, "ticket_id": ticket_id}
 

@@ -23,9 +23,9 @@
 - **Done when:** the 4 tests exist and fail only because Feature 6 contract/implementation is missing (not due to syntax/import errors in test file).
 
 ## Task 2 - Implement durable TicketDesk/Store persistence for T1-T2
-- [ ] Implement `copilot/tickets.py` minimum contract: `REASONS`, `STATUSES`, `MOVES`, `TicketDesk(db_path=":memory:")`, `create()`, `get()`.
-- [ ] Implement `Store(..., db_path=None)` persistence for refunds (and Phase 1 tickets) with reload-on-restart behavior; preserve Phase 1 no-db behavior.
-- [ ] Enforce T2 fields/validation: `T-0001` ID format, summary 1-200 chars, chat summary <=500 chars, required fields, refund ticket `sku`+`amount`.
+- [x] Implement `copilot/tickets.py` minimum contract: `REASONS`, `STATUSES`, `MOVES`, `TicketDesk(db_path=":memory:")`, `create()`, `get()`.
+- [x] Implement `Store(..., db_path=None)` persistence for refunds (and Phase 1 tickets) with reload-on-restart behavior; preserve Phase 1 no-db behavior.
+- [x] Enforce T2 fields/validation: `T-0001` ID format, summary 1-200 chars, chat summary <=500 chars, required fields, refund ticket `sku`+`amount`.
 - **Rules:** T1, T2, R13, X3, P2-1
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T1a or T1b or T2a or T2b" -q` passes.
 
@@ -41,8 +41,8 @@
 - **Done when:** 6 tests exist and fail before status-graph implementation.
 
 ## Task 4 - Implement status graph and set_status for T3
-- [ ] Implement `STATUSES` and `MOVES` exactly as T3/section 4.
-- [ ] Implement `desk.set_status(ticket_id, status)` returning `{"ok": True}` or `{"ok": False, "error"}` with no state change on invalid transition.
+- [x] Implement `STATUSES` and `MOVES` exactly as T3/section 4.
+- [x] Implement `desk.set_status(ticket_id, status)` returning `{"ok": True}` or `{"ok": False, "error"}` with no state change on invalid transition.
 - **Rules:** T3
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T3a or T3b or T3c or T3d or T3e or T3f" -q` passes.
 
@@ -58,9 +58,9 @@
 - **Done when:** 5 tests exist and fail before detection/create-handover wiring.
 
 ## Task 6 - Implement detect_handover and reason/priority defaults for T4/T5
-- [ ] Implement `detect_handover(text)` with order `safety`, `legal`, `asked_for_human`, else `None`; case/space tolerant for T5 phrases.
-- [ ] Implement `REASONS` exact mapping.
-- [ ] Ensure `TicketDesk.create()` applies reason default priority when no explicit priority is provided.
+- [x] Implement `detect_handover(text)` with order `safety`, `legal`, `asked_for_human`, else `None`; case/space tolerant for T5 phrases.
+- [x] Implement `REASONS` exact mapping.
+- [x] Ensure `TicketDesk.create()` applies reason default priority when no explicit priority is provided.
 - **Rules:** T4, T5, R21, R22
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T4a or T4b or T5a or T5b or T5c" -q` passes.
 
@@ -74,9 +74,9 @@
 - **Done when:** 3 tests exist and fail before triage integration.
 
 ## Task 8 - Implement T6 triage merge/fallback
-- [ ] Integrate triage into `TicketDesk.create()` (or equivalent creation path) so every new ticket is triaged.
-- [ ] Keep higher priority of T4 reason and triage result; preserve category/language/order_id/summary/needs-human fields.
-- [ ] On triage exception, fall back to reason defaults and still create ticket.
+- [x] Integrate triage into `TicketDesk.create()` (or equivalent creation path) so every new ticket is triaged.
+- [x] Keep higher priority of T4 reason and triage result; preserve category/language/order_id/summary/needs-human fields.
+- [x] On triage exception, fall back to reason defaults and still create ticket.
 - **Rules:** T6, R19-R23, X4
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T6a or T6b or T6c" -q` passes.
 
@@ -89,9 +89,9 @@
 - **Done when:** 3 tests exist and fail before dedupe logic.
 
 ## Task 10 - Implement T7 dedupe and note append
-- [ ] Implement open-ticket reuse for same customer+order, or same customer+reason when order is missing.
-- [ ] On reuse: append note, update timestamp, return existing `ticket_id`/status with `existing: True`.
-- [ ] Ensure resolved/closed tickets do not block new ticket creation.
+- [x] Implement open-ticket reuse for same customer+order, or same customer+reason when order is missing.
+- [x] On reuse: append note, update timestamp, return existing `ticket_id`/status with `existing: True`.
+- [x] Ensure resolved/closed tickets do not block new ticket creation.
 - **Rules:** T7
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T7a or T7b or T7c" -q` passes.
 
@@ -108,10 +108,10 @@
 - **Done when:** 7 tests exist and fail before desk/staff methods are complete.
 
 ## Task 12 - Implement TicketDesk staff methods and refund approval/rejection
-- [ ] Implement `open_tickets()`, `add_note()`, `reply()`, `approve_refund_ticket()`, `reject_refund_ticket()` with exact section 4 signatures/returns.
-- [ ] `reply()` stores staff reply and moves to `waiting_on_customer` (T3-checked).
-- [ ] `approve_refund_ticket()` re-checks rules by calling `Store.issue_refund()`; on ineligible/no-pay returns error and leaves money unrefunded.
-- [ ] `reject_refund_ticket()` records reason as staff reply and resolves ticket.
+- [x] Implement `open_tickets()`, `add_note()`, `reply()`, `approve_refund_ticket()`, `reject_refund_ticket()` with exact section 4 signatures/returns.
+- [x] `reply()` stores staff reply and moves to `waiting_on_customer` (T3-checked).
+- [x] `approve_refund_ticket()` re-checks rules by calling `Store.issue_refund()`; on ineligible/no-pay returns error and leaves money unrefunded.
+- [x] `reject_refund_ticket()` records reason as staff reply and resolves ticket.
 - **Rules:** T11, T3, R14, X2
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T11a or T11b or T11c or T11d or T11e or T11f or T11g" -q` passes.
 
@@ -124,8 +124,8 @@
 - **Done when:** 2 tests exist and fail before logging hooks are added.
 
 ## Task 14 - Implement T12 ticket/escalation/update logging hooks
-- [ ] Add/route logging for `ticket_created`, `ticket_updated`, `escalated` in ticket creation/reply/status paths.
-- [ ] Include `customer_id` when available and keep Phase 1 log format.
+- [x] Add/route logging for `ticket_created`, `ticket_updated`, `escalated` in ticket creation/reply/status paths.
+- [x] Include `customer_id` when available and keep Phase 1 log format.
 - **Rules:** T12, A12
 - **Done when:** `uv run pytest tests/test_tickets.py -k "T12a or T12b" -q` passes.
 
@@ -140,9 +140,9 @@
 - **Done when:** 4 tests exist and fail before `request_refund` implementation.
 
 ## Task 16 - Implement request_refund tool behavior for T8
-- [ ] Implement/finish `request_refund` in `copilot/customer_agent.py` with exact return shapes from section 4.
-- [ ] Enforce ownership via `runtime.context.customer_id`; other-customer order behaves as unknown.
-- [ ] Eligible <=1000: pay via `Store.issue_refund`; eligible >1000: create `refund_review` ticket (no payment); ineligible: refuse with reason.
+- [x] Implement/finish `request_refund` in `copilot/customer_agent.py` with exact return shapes from section 4.
+- [x] Enforce ownership via `runtime.context.customer_id`; other-customer order behaves as unknown.
+- [x] Eligible <=1000: pay via `Store.issue_refund`; eligible >1000: create `refund_review` ticket (no payment); ineligible: refuse with reason.
 - **Rules:** T8, R7-R14, A3, A7, G14, X2
 - **Done when:** `uv run pytest tests/test_customer_agent.py -k "T8a or T8b or T8c or T8d" -q` passes.
 
@@ -155,9 +155,9 @@
 - **Done when:** 3 tests exist and fail before visibility wiring is complete.
 
 ## Task 18 - Implement customer ticket listing/visibility for T10
-- [ ] Implement `desk.for_customer(customer_id)` to return only allowed fields (`ticket_id`, `status`, `summary`, `order_id`, `staff_reply`).
-- [ ] Wire `check_my_tickets` tool and `/api/tickets` to session customer identity only.
-- [ ] Ensure no internal notes or other-customer records leak.
+- [x] Implement `desk.for_customer(customer_id)` to return only allowed fields (`ticket_id`, `status`, `summary`, `order_id`, `staff_reply`).
+- [x] Wire `check_my_tickets` tool and `/api/tickets` to session customer identity only.
+- [x] Ensure no internal notes or other-customer records leak.
 - **Rules:** T10, A3, A7, G14, P2-2
 - **Done when:** `uv run pytest -k "T10a or T10b or T10c" -q` passes.
 
@@ -174,9 +174,9 @@
 - **Done when:** 6 tests exist and fail before API handover wiring.
 
 ## Task 20 - Implement API handover detection and T9 response guarantee
-- [ ] In `POST /api/chat`, call `detect_handover(message)` before agent run for safety/legal/asked_for_human paths.
-- [ ] Ensure tool/agent paths can surface `not_found` / `tool_error` tickets; API includes ticket number/status and 24-hour promise when ticket created/found.
-- [ ] Keep backend error-safe (A11) and preserve A3/A10/A12 behavior.
+- [x] In `POST /api/chat`, call `detect_handover(message)` before agent run for safety/legal/asked_for_human paths.
+- [x] Ensure tool/agent paths can surface `not_found` / `tool_error` tickets; API includes ticket number/status and 24-hour promise when ticket created/found.
+- [x] Keep backend error-safe (A11) and preserve A3/A10/A12 behavior.
 - **Rules:** T4, T5, T9, A3, A10, A11, A12
 - **Done when:** `uv run pytest tests/test_api.py -k "T9a or T9b or T4d or T4e or T4f or T4g" -q` passes.
 
@@ -190,22 +190,22 @@
 - **Done when:** 4 tests exist and fail before final permission/log wiring.
 
 ## Task 22 - Implement refund logging and customer/staff permission boundaries
-- [ ] Emit `refund_paid` and `refund_ticket` events with required fields.
-- [ ] Ensure no customer endpoint/tool path approves refunds or changes ticket status; only staff desk/CLI approval flow does.
-- [ ] Keep refusal/error responses safe and logged without secrets/PII.
+- [x] Emit `refund_paid` and `refund_ticket` events with required fields.
+- [x] Ensure no customer endpoint/tool path approves refunds or changes ticket status; only staff desk/CLI approval flow does.
+- [x] Keep refusal/error responses safe and logged without secrets/PII.
 - **Rules:** T12, T13, A12, P2-2, P2-8
 - **Done when:** `uv run pytest -k "T12c or T12d or T13a or T13b" -q` passes.
 
 ## Task 23 - Add staff CLI commands for T11
-- [ ] Add `copilot/cli.py` `staff` subcommands: `tickets`, `ticket`, `reply`, `status`, `approve`, `reject` with section 3 argument shapes.
-- [ ] Wire commands to `TicketDesk`/`Store` and print clear outputs/errors.
-- [ ] Keep existing Phase 1 CLI commands working unchanged.
+- [x] Add `copilot/cli.py` `staff` subcommands: `tickets`, `ticket`, `reply`, `status`, `approve`, `reject` with section 3 argument shapes.
+- [x] Wire commands to `TicketDesk`/`Store` and print clear outputs/errors.
+- [x] Keep existing Phase 1 CLI commands working unchanged.
 - **Rules:** T11, P2-1
 - **Done when:** manual smoke commands work against a temp DB and existing CLI tests still pass.
 
 ## Task 24 - Final verification and regression check
-- [ ] Run focused Feature 6 tests: `uv run pytest tests/test_tickets.py tests/test_customer_agent.py tests/test_api.py -q`.
-- [ ] Run full regression: `uv run pytest -q`.
-- [ ] Fix failures without weakening guardrails, refund rules, or contracts.
+- [x] Run focused Feature 6 tests: `uv run pytest tests/test_tickets.py tests/test_customer_agent.py tests/test_customer_api.py -q`.
+- [x] Run full regression: `uv run pytest -q`.
+- [x] Fix failures without weakening guardrails, refund rules, or contracts.
 - **Rules:** T1-T13, R7-R14, G1-G10, P2-1..P2-9
 - **Done when:** all targeted Feature 6 tests pass, full pytest passes, and no unrelated files/regressions were introduced.

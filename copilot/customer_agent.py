@@ -14,6 +14,8 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.prebuilt import ToolRuntime
 
 from copilot.store import Store
+from copilot.logs import log_event
+from copilot.tickets import REASONS
 
 
 @dataclass
@@ -167,6 +169,7 @@ def build_customer_agent(
             issued = store.issue_refund(order_id, sku, reason)
             if not issued.get("ok"):
                 return _as_text({"result": "refused", "message": issued.get("error", "Refund not eligible.")})
+            log_event(log_path, "refund_paid", "INFO", refund_id=issued.get("refund_id"), amount=issued.get("amount", amount), customer_id=customer_id)
             return _as_text({"result": "paid", "refund_id": issued.get("refund_id"), "amount": issued.get("amount", amount)})
         ticket = desk.create(
             customer_id=customer_id,
@@ -252,7 +255,7 @@ def _content_text(message: Any) -> str:
     return str(content)
 
 
-def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[str, Any]:
+def chat_once(agent: Any, customer_id: str, chat_id: str, message: str, *, desk: Any = None) -> dict[str, Any]:
     """Run one customer chat turn and return reply/sources/ticket."""
     thread_id = f"{customer_id}:{chat_id}"
     config = {"configurable": {"thread_id": thread_id}}
@@ -264,10 +267,25 @@ def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[
             context=context,
         )
     except Exception:
+        ticket = None
+        if desk is not None:
+            try:
+                created = desk.create(
+                    customer_id=customer_id,
+                    reason="tool_error",
+                    summary="Tool or help center error during chat",
+                    category="other",
+                    priority="normal",
+                    chat_summary=(message or "")[:500],
+                )
+                if created.get("ok"):
+                    ticket = {"ticket_id": created.get("ticket_id"), "status": created.get("status", "open")}
+            except Exception:
+                ticket = None
         return {
             "reply": "Sorry, something went wrong on our side. I can create a ticket for our team if you'd like.",
             "sources": [],
-            "ticket": None,
+            "ticket": ticket,
         }
 
     messages = result.get("messages", []) if isinstance(result, dict) else []
@@ -279,6 +297,8 @@ def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[
 
     sources: list[str] = []
     ticket: dict[str, Any] | None = None
+    saw_not_found = False
+    saw_tool_error = False
     for msg in messages:
         if getattr(msg, "type", None) != "tool":
             continue
@@ -293,7 +313,13 @@ def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[
                     source = item.get("source") if isinstance(item, dict) else None
                     if source and source not in sources:
                         sources.append(source)
-            if data.get("ticket_id") and data.get("status"):
+            # search_help result shape
+            if "found" in data and "results" in data:
+                if data.get("error"):
+                    saw_tool_error = True
+                elif data.get("found") is False:
+                    saw_not_found = True
+            if data.get("ticket_id") and data.get("status") and data.get("ok", True) is not False:
                 ticket = {"ticket_id": data["ticket_id"], "status": data["status"]}
             if data.get("result") == "ticket" and data.get("ticket_id"):
                 ticket = {
@@ -302,6 +328,22 @@ def chat_once(agent: Any, customer_id: str, chat_id: str, message: str) -> dict[
                 }
         elif isinstance(data, list):
             # no-op: order/ticket lists
+            pass
+
+    if ticket is None and desk is not None and (saw_tool_error or saw_not_found):
+        reason = "tool_error" if saw_tool_error else "not_found"
+        try:
+            created = desk.create(
+                customer_id=customer_id,
+                reason=reason,
+                summary=(message or "Customer needs help")[:200],
+                category="other",
+                priority=REASONS.get(reason, "normal"),
+                chat_summary=(message or "")[:500],
+            )
+            if created.get("ok"):
+                ticket = {"ticket_id": created.get("ticket_id"), "status": created.get("status", "open")}
+        except Exception:
             pass
 
     return {"reply": reply, "sources": sources, "ticket": ticket}
