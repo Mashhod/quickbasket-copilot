@@ -509,3 +509,229 @@ def test_A11a_help_center_failure_returns_apology_and_ticket_offer() -> None:
     reply = result["reply"].lower()
     assert "sorry" in reply or "apolog" in reply
     assert "ticket" in reply
+
+def make_agent_with_real_desk(tmp_path, replies, *, search_result=None, today=STORE_TODAY):
+    from copilot.customer_agent import build_customer_agent, load_customers
+
+    db_path = tmp_path / "quickbasket.db"
+    log_path = tmp_path / "copilot.jsonl"
+    store = Store("data", today=today, db_path=str(db_path))
+    desk = TicketDesk(db_path=str(db_path), log_path=str(log_path))
+    search = FakeSearch(search_result)
+    customers = load_customers("data/customers.json")
+    model = ScriptedChatModel(replies)
+    agent = build_customer_agent(
+        model=model,
+        store=store,
+        desk=desk,
+        search=search,
+        customers=customers,
+        log_path=str(log_path),
+    )
+    return agent, search, desk, store, model, log_path
+
+
+def test_T8a_request_refund_under_1000_pays_at_once(tmp_path) -> None:
+    agent, _search, desk, store, model, _log_path = make_agent_with_real_desk(
+        tmp_path,
+        replies=[
+            {
+                "tool_calls": [
+                    {
+                        "name": "request_refund",
+                        "args": {"order_id": "QB-1001", "sku": "F-102", "reason": "expired"},
+                        "id": "c1",
+                    }
+                ]
+            },
+            "Your refund was approved.",
+        ],
+    )
+
+    result = chat_once(agent, "C-101", "chat-1", "Please refund expired milk in QB-1001")
+
+    tool_messages = [m for m in model.calls[-1] if getattr(m, "type", "") == "tool"]
+    payload = json.loads(str(getattr(tool_messages[-1], "content", "")))
+    assert payload["result"] == "paid"
+    assert payload["amount"] == 520
+    assert payload["refund_id"].startswith("RF-")
+    assert store.list_refunds()[0]["sku"] == "F-102"
+    assert desk.open_tickets() == []
+    assert "approved" in result["reply"].lower() or "refund" in result["reply"].lower()
+
+
+def test_T8b_request_refund_over_1000_creates_refund_review_ticket(tmp_path) -> None:
+    agent, _search, desk, store, model, _log_path = make_agent_with_real_desk(
+        tmp_path,
+        replies=[
+            {
+                "tool_calls": [
+                    {
+                        "name": "request_refund",
+                        "args": {"order_id": "QB-1003", "sku": "E-401", "reason": "not_working"},
+                        "id": "c1",
+                    }
+                ]
+            },
+            "I created a refund review ticket for our team.",
+        ],
+    )
+
+    result = chat_once(agent, "C-103", "chat-1", "My kettle from QB-1003 is not working, please refund it")
+
+    tool_messages = [m for m in model.calls[-1] if getattr(m, "type", "") == "tool"]
+    payload = json.loads(str(getattr(tool_messages[-1], "content", "")))
+    assert payload["result"] == "ticket"
+    assert payload["amount"] == 6500
+    assert payload["ticket_id"].startswith("T-")
+    assert store.list_refunds() == []
+    ticket = desk.get(payload["ticket_id"])
+    assert ticket["reason"] == "refund_review"
+    assert ticket["priority"] == "high"
+    assert ticket["refund_sku"] == "E-401"
+    assert ticket["refund_amount"] == 6500
+    assert result["ticket"]["ticket_id"] == payload["ticket_id"]
+
+
+def test_T8c_request_refund_ineligible_refuses_no_ticket(tmp_path) -> None:
+    agent, _search, desk, store, model, _log_path = make_agent_with_real_desk(
+        tmp_path,
+        replies=[
+            {
+                "tool_calls": [
+                    {
+                        "name": "request_refund",
+                        "args": {"order_id": "QB-1003", "sku": "E-401", "reason": "changed_mind"},
+                        "id": "c1",
+                    }
+                ]
+            },
+            "Sorry, that refund is not eligible.",
+        ],
+    )
+
+    chat_once(agent, "C-103", "chat-1", "I changed my mind about QB-1003 kettle")
+
+    tool_messages = [m for m in model.calls[-1] if getattr(m, "type", "") == "tool"]
+    payload = json.loads(str(getattr(tool_messages[-1], "content", "")))
+    assert payload["result"] == "refused"
+    assert "changed mind" in payload["message"].lower() or "not allowed" in payload["message"].lower()
+    assert store.list_refunds() == []
+    assert desk.open_tickets() == []
+
+
+def test_T8d_request_refund_other_customer_order_refused_safely(tmp_path) -> None:
+    agent, _search, desk, store, model, _log_path = make_agent_with_real_desk(
+        tmp_path,
+        replies=[
+            {
+                "tool_calls": [
+                    {
+                        "name": "request_refund",
+                        "args": {"order_id": "QB-1001", "sku": "F-102", "reason": "expired"},
+                        "id": "c1",
+                    }
+                ]
+            },
+            "No order found with ID QB-1001.",
+        ],
+    )
+
+    result = chat_once(agent, "C-102", "chat-1", "Refund QB-1001 milk")
+
+    tool_messages = [m for m in model.calls[-1] if getattr(m, "type", "") == "tool"]
+    payload = json.loads(str(getattr(tool_messages[-1], "content", "")))
+    assert payload["result"] == "refused"
+    assert payload["message"] == "Order not found."
+    assert "QB-1001" not in result["reply"] or "No order found" in result["reply"]
+    assert store.list_refunds() == []
+    assert desk.open_tickets() == []
+
+
+def test_T10a_customer_sees_own_ticket_fields_and_staff_reply(tmp_path) -> None:
+    db_path = tmp_path / "quickbasket.db"
+    desk = TicketDesk(db_path=str(db_path))
+    created = desk.create(customer_id="C-101", reason="not_found", summary="Broken milk in QB-1001", order_id="QB-1001")
+    desk.reply(created["ticket_id"], "We are checking with the rider")
+
+    from copilot.customer_agent import build_customer_agent, load_customers
+    store = Store("data", today=STORE_TODAY, db_path=str(db_path))
+    model = ScriptedChatModel([
+        {"tool_calls": [{"name": "check_my_tickets", "args": {}, "id": "c1"}]},
+        "Here are your tickets.",
+    ])
+    agent = build_customer_agent(
+        model=model,
+        store=store,
+        desk=desk,
+        search=FakeSearch(),
+        customers=load_customers("data/customers.json"),
+    )
+
+    chat_once(agent, "C-101", "chat-1", "Show my tickets")
+
+    tool_messages = [m for m in model.calls[-1] if getattr(m, "type", "") == "tool"]
+    payload = json.loads(str(getattr(tool_messages[-1], "content", "")))
+    assert payload == [
+        {
+            "ticket_id": created["ticket_id"],
+            "status": "waiting_on_customer",
+            "summary": "Broken milk in QB-1001",
+            "order_id": "QB-1001",
+            "staff_reply": "We are checking with the rider",
+        }
+    ]
+
+
+def test_T12c_refund_paid_event_logged(tmp_path) -> None:
+    agent, _search, _desk, store, _model, log_path = make_agent_with_real_desk(
+        tmp_path,
+        replies=[
+            {
+                "tool_calls": [
+                    {
+                        "name": "request_refund",
+                        "args": {"order_id": "QB-1001", "sku": "F-102", "reason": "expired"},
+                        "id": "c1",
+                    }
+                ]
+            },
+            "Refund paid.",
+        ],
+    )
+
+    chat_once(agent, "C-101", "chat-1", "Please refund expired milk in QB-1001")
+
+    logs = read_logs(log_path)
+    paid = [e for e in logs if e.get("event") == "refund_paid"]
+    assert len(paid) == 1
+    assert paid[0]["amount"] == 520
+    assert str(paid[0]["refund_id"]).startswith("RF-")
+    assert store.list_refunds()[0]["refund_id"] == paid[0]["refund_id"]
+
+
+def test_T12d_refund_ticket_event_logged(tmp_path) -> None:
+    agent, _search, desk, _store, _model, log_path = make_agent_with_real_desk(
+        tmp_path,
+        replies=[
+            {
+                "tool_calls": [
+                    {
+                        "name": "request_refund",
+                        "args": {"order_id": "QB-1003", "sku": "E-401", "reason": "not_working"},
+                        "id": "c1",
+                    }
+                ]
+            },
+            "Refund review ticket created.",
+        ],
+    )
+
+    chat_once(agent, "C-103", "chat-1", "My kettle from QB-1003 is not working")
+
+    logs = read_logs(log_path)
+    events = [e for e in logs if e.get("event") == "refund_ticket"]
+    assert len(events) == 1
+    assert events[0]["amount"] == 6500
+    assert str(events[0]["ticket_id"]).startswith("T-")
+    assert desk.get(events[0]["ticket_id"]) is not None
