@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import secrets
+from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from copilot.customer_agent import build_customer_agent, chat_once, check_login, load_customers
 from copilot.logs import log_event
@@ -205,6 +208,23 @@ def create_app(
         reply = _append_ticket_notice(reply, ticket)
         log_event(log_path, "message_out", "INFO", customer_id=customer_id, thread_id=f"{customer_id}:{chat_id}", text=reply)
         return {"chat_id": chat_id, "reply": reply, "sources": sources, "ticket": ticket}
+
+    web_dir = Path(__file__).resolve().parents[1] / "web"
+
+    @app.get("/", include_in_schema=False)
+    def web_index() -> FileResponse:
+        return FileResponse(web_dir / "index.html")
+
+    @app.get("/app.js", include_in_schema=False)
+    def web_app_js() -> FileResponse:
+        return FileResponse(web_dir / "app.js", media_type="application/javascript")
+
+    @app.get("/styles.css", include_in_schema=False)
+    def web_styles_css() -> FileResponse:
+        return FileResponse(web_dir / "styles.css", media_type="text/css")
+
+    if web_dir.exists():
+        app.mount("/web", StaticFiles(directory=str(web_dir), html=True), name="web")
 
     # Keep references for later tasks / tests.
     app.state.model = model

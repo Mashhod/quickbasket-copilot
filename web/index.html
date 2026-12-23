@@ -1,0 +1,77 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>QuickBasket Support</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">QuickBasket</p>
+        <h1>Customer Support Chat</h1>
+        <p class="subtle">Help with orders, refunds, and delivery questions.</p>
+      </div>
+      <div class="session-actions">
+        <button id="new-chat-btn" class="secondary" type="button">New chat</button>
+        <button id="logout-btn" class="secondary" type="button">Log out</button>
+      </div>
+    </header>
+
+    <section id="login-screen" class="card">
+      <h2>Log in</h2>
+      <p class="subtle">Enter your customer ID and the last 4 phone digits to continue.</p>
+      <form id="login-form" novalidate>
+        <label for="customer-id">Customer ID</label>
+        <input id="customer-id" name="customer_id" type="text" autocomplete="username" placeholder="e.g. C-100" required />
+
+        <label for="last4">Last 4 phone digits</label>
+        <input id="last4" name="last4" type="text" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="1234" required />
+
+        <p id="login-error" class="error" role="alert" aria-live="polite"></p>
+        <button id="login-btn" type="submit">Log in</button>
+      </form>
+      <p class="hint">Example format only: customer ID + last 4 digits of your phone number.</p>
+    </section>
+
+    <section id="chat-screen" class="card hidden" aria-live="polite">
+      <div class="chat-header">
+        <div>
+          <h2>Chat</h2>
+          <p id="customer-label" class="subtle"></p>
+        </div>
+        <div class="chat-header-actions">
+          <button id="my-tickets-btn" class="secondary" type="button">My tickets</button>
+          <button id="talk-person-btn" class="secondary" type="button">Talk to a person</button>
+        </div>
+      </div>
+
+      <div id="conversation" class="conversation" aria-label="Conversation messages"></div>
+      <p class="sr-only">Sources appear under assistant replies when available.</p>
+      <p id="typing-indicator" class="typing hidden">typing…</p>
+
+      <form id="chat-form" class="chat-form">
+        <label class="sr-only" for="message-input">Message</label>
+        <textarea id="message-input" rows="3" placeholder="Type your message..." required></textarea>
+        <div class="chat-form-row">
+          <p id="chat-error" class="error" role="alert" aria-live="polite"></p>
+          <button id="send-btn" type="submit">Send</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="tickets-panel" class="card hidden">
+      <div class="chat-header">
+        <h2>My tickets</h2>
+        <button id="close-tickets-btn" class="secondary" type="button">Close</button>
+      </div>
+      <div id="tickets-empty" class="subtle hidden">No tickets yet.</div>
+      <div id="tickets-list" class="tickets-list"></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
