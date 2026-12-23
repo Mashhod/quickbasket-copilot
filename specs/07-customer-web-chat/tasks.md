@@ -1,4 +1,4 @@
-# Tasks: Customer web chat
+﻿# Tasks: Customer web chat
 
 - Plan: specs/07-customer-web-chat/plan.md
 - Spec: specs/07-customer-web-chat/spec.md
@@ -9,10 +9,10 @@
 - Tests first, then code. No app code until spec/plan/tasks are approved.
 - One test per acceptance criterion (25 tests total). Test names must match the plan.
 - Use exact section 4 names/contracts from `TECH-REQUIREMENTS-PHASE-2.md` (`create_app`, `/api/login`, `/api/logout`, `/api/chat`, `/api/tickets`, `/api/health`, `chat_once`, `build_customer_agent`, `CustomerContext`, `CUSTOMER_TOOL_NAMES`, `detect_handover`, `TicketDesk.*`, `load_customers`, `check_login`).
-- No real Gemini/Qdrant/network/.env in tests. Use `TestClient(create_app(...fakes...))`, `tmp_path`, fake model/search/desk helpers.
+- No real Gemini/Pinecone/network/.env in tests. Use `TestClient(create_app(...fakes...))`, `tmp_path`, fake model/search/desk helpers.
 
 ## Task 1 - Add W1 login-screen tests (tests first)
-- [ ] Add `tests/test_web_chat.py` with:
+- [x] Add `tests/test_web_chat.py` with:
   - `test_W1a_login_screen_accepts_valid_customer_and_shows_chat` (W1)
   - `test_W1b_login_failure_shows_clear_message_without_leaking_existence` (W1)
   - `test_W1c_login_screen_asks_for_customer_id_and_last4_digits` (W1)
@@ -28,7 +28,7 @@
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W1a or W1b or W1c" -q` passes.
 
 ## Task 3 - Add W2 chat interaction tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W2a_chat_screen_shows_conversation_box_and_send` (W2)
   - `test_W2b_send_disables_button_and_shows_typing_while_waiting` (W2)
   - `test_W2c_completed_reply_shows_both_messages_and_reenables_send` (W2)
@@ -38,13 +38,13 @@
 
 ## Task 4 - Implement chat screen, send flow, and typing state
 - [ ] Add conversation area, message box, Send button, and typing indicator in `web/index.html`.
-- [ ] Implement JS send flow to `POST /api/chat` with bearer token + `chat_id` + message; disable Send/show "typing…" while awaiting; append user + assistant messages; re-enable Send after success/error.
+- [ ] Implement JS send flow to `POST /api/chat` with bearer token + `chat_id` + message; disable Send/show "typingâ€¦" while awaiting; append user + assistant messages; re-enable Send after success/error.
 - [ ] Keep UI state local to active chat; show safe error message on backend failure.
 - **Rules:** W2, A2, A3, A8, A9, A11
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W2a or W2b or W2c" -q` passes.
 
 ## Task 5 - Add W3 source rendering tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W3a_help_answer_shows_delivery_times_source` (W3)
   - `test_W3b_help_answer_shows_refund_policy_source` (W3)
   - `test_W3c_multiple_sources_are_shown_under_answer` (W3)
@@ -60,7 +60,7 @@
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W3a or W3b or W3c" -q` passes.
 
 ## Task 7 - Add W4 ticket display tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W4a_ticket_created_shows_number_and_status_in_chat` (W4)
   - `test_W4b_no_ticket_created_does_not_show_ticket_block` (W4)
   - `test_W4c_ticket_display_includes_status_after_handover` (W4)
@@ -76,7 +76,7 @@
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W4a or W4b or W4c" -q` passes.
 
 ## Task 9 - Add W5 My tickets view tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W5a_my_tickets_lists_own_ticket_fields_and_staff_reply` (W5)
   - `test_W5b_my_tickets_hides_internal_notes_and_other_customers` (W5)
   - `test_W5c_my_tickets_shows_empty_state_when_none` (W5)
@@ -92,7 +92,7 @@
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W5a or W5b or W5c" -q` passes.
 
 ## Task 11 - Add W6 Talk to a person tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W6a_talk_to_person_creates_asked_for_human_ticket` (W6)
   - `test_W6b_talk_to_person_confirmation_mentions_24_hours` (W6)
   - `test_W6c_repeat_talk_to_person_surfaces_same_ticket` (W6)
@@ -108,7 +108,7 @@
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W6a or W6b or W6c" -q` passes.
 
 ## Task 13 - Add W7 New chat / Log out tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W7a_new_chat_starts_fresh_context` (W7)
   - `test_W7b_new_chat_can_send_new_question_without_old_context` (W7)
   - `test_W7c_logout_forgets_session_and_requires_login` (W7)
@@ -125,7 +125,7 @@
 - **Done when:** `uv run pytest tests/test_web_chat.py -k "W7a or W7b or W7c or W7d" -q` passes.
 
 ## Task 15 - Add W8 security/responsive contract tests (tests first)
-- [ ] Add tests:
+- [x] Add tests:
   - `test_W8a_page_contains_no_api_keys_or_secrets` (W8)
   - `test_W8b_page_calls_only_backend_api_routes` (W8)
   - `test_W8c_phone_layout_keeps_controls_usable` (W8)
@@ -152,3 +152,4 @@
 - [ ] Confirm spec/plan/tasks match implemented behavior and test names.
 - **Rules:** W1-W8
 - **Done when:** Feature 7 acceptance criteria are covered by passing tests and spec status is `Done`.
+
