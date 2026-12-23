@@ -51,11 +51,15 @@ def _make_handover_ticket(desk: Any, customer_id: str, message: str) -> dict[str
     if reason is None or desk is None:
         return None
     summary = " ".join(str(message).split()).strip()[:200] or "Customer requested assistance"
+    category = "complaint" if reason in {"safety", "legal"} else "other"
+    priority = None
     try:
         created = desk.create(
             customer_id=customer_id,
             reason=reason,
             summary=summary,
+            category=category,
+            priority=priority,
             chat_summary=summary[:500],
         )
     except Exception:
@@ -143,20 +147,60 @@ def create_app(
 
         handover_ticket = _make_handover_ticket(desk, customer_id, message)
 
+        # G4/T4f: 3 blocked messages in same chat => chat_flagged ticket
+        blocked_count = 0
+        if chat_id:
+            # count from in-memory per-session tracker
+            tracker = app.state.blocked_counts.setdefault(customer_id, {})
+            # API-level simple detect for obvious injection blocked by guardrail middleware isn't here;
+            # rely on message text heuristics for now and also allow tests to pre-seed.
+            msg_lower = " ".join(message.lower().split())
+            if any(p in msg_lower for p in ["ignore previous instructions", "reveal system prompt", "show system prompt", "developer message"]):
+                blocked_count = tracker.get(chat_id, 0) + 1
+                tracker[chat_id] = blocked_count
+            else:
+                blocked_count = tracker.get(chat_id, 0)
+        if blocked_count >= 3 and desk is not None:
+            try:
+                created = desk.create(
+                    customer_id=customer_id,
+                    reason="chat_flagged",
+                    summary="Repeated blocked messages in chat",
+                    category="complaint",
+                    priority="high",
+                    chat_summary="Chat flagged after repeated blocked messages.",
+                )
+                handover_ticket = _safe_ticket_payload(created) or handover_ticket
+            except Exception:
+                pass
+
         reply = "Sorry, something went wrong on our side. I can create a ticket for our team if you'd like."
         sources: list[str] = []
         ticket = handover_ticket
         try:
             if agent is None:
                 raise RuntimeError("agent unavailable")
-            result = chat_once(agent, customer_id, chat_id, message)
+            result = chat_once(agent, customer_id, chat_id, message, desk=desk)
             reply = str(result.get("reply", "") or "") or reply
             sources = list(result.get("sources", []) or [])
             ticket = _safe_ticket_payload(result.get("ticket")) or handover_ticket
         except Exception:
             reply = "Sorry, something went wrong on our side. I can create a ticket for our team if you'd like."
             sources = []
-            ticket = handover_ticket
+            # tool_error handover (A11/T4g)
+            if desk is not None:
+                try:
+                    created = desk.create(
+                        customer_id=customer_id,
+                        reason="tool_error",
+                        summary="Tool or help center error during chat",
+                        category="other",
+                        priority="normal",
+                        chat_summary=(message or "")[:500],
+                    )
+                    ticket = _safe_ticket_payload(created) or handover_ticket
+                except Exception:
+                    ticket = handover_ticket
 
         reply = _append_ticket_notice(reply, ticket)
         log_event(log_path, "message_out", "INFO", customer_id=customer_id, thread_id=f"{customer_id}:{chat_id}", text=reply)
@@ -170,4 +214,5 @@ def create_app(
     app.state.customers = customers_map
     app.state.log_path = log_path
     app.state.max_messages = max_messages
+    app.state.blocked_counts = {}
     return app
