@@ -223,7 +223,7 @@ def build_customer_agent(
         """
         customer_id = runtime.context.customer_id
         if not _order_belongs_to_customer(store, customers, customer_id, order_id):
-            return _as_text({"result": "refused", "message": "Order not found."})
+            return _as_text({"result": "refused", "message": "No order found in your account."})
         decision = store.check_refund(order_id, sku, reason)
         if not decision.get("eligible"):
             return _as_text({"result": "refused", "message": decision.get("message", "Refund not eligible.")})
