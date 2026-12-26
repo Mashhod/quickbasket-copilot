@@ -75,7 +75,7 @@ def test_K3a_build_and_search_use_same_embedding_model() -> None:
     from copilot.knowledge import HelpSearch, build_index
 
     embeddings = fake_embeddings()
-    index = memory_pinecone("quickbasket_help")
+    index = memory_pinecone("quickbasket-help")
     calls: dict[str, list[str]] = {"documents": [], "queries": []}
 
     class SpyEmbeddings:
@@ -90,7 +90,7 @@ def test_K3a_build_and_search_use_same_embedding_model() -> None:
             return embeddings.embed_query(text)
 
     spy = SpyEmbeddings()
-    build_index(index, spy, collection="quickbasket_help", folder="data/help")
+    build_index(index, spy, collection="quickbasket-help", folder="data/help")
 
     fee_text = (
         "The delivery fee is Rs 150 per order. Delivery is free when the items in your order "
@@ -113,9 +113,9 @@ def test_K4a_build_index_stores_chunks_in_configured_pinecone_index() -> None:
     pages = load_help_pages("data/help")
     chunks = split_pages(pages)
 
-    result = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    result = build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
 
-    index = client.indexes["quickbasket_help"]
+    index = client.indexes["quickbasket-help"]
     assert result == {"pages": len(pages), "chunks": len(chunks)}
     assert len(pages) == 20
     assert index.describe_index_stats()["total_vector_count"] == len(chunks)
@@ -168,7 +168,7 @@ def test_K4b_search_uses_configured_server_side_pinecone_setup(monkeypatch) -> N
     monkeypatch.setenv("EMBEDDING_MODEL", "gemini-embedding-001")
     monkeypatch.setenv("EMBEDDING_DIM", "768")
     monkeypatch.setenv("PINECONE_API_KEY", "pinecone-test-key")
-    monkeypatch.setenv("PINECONE_INDEX", "quickbasket_help")
+    monkeypatch.setenv("PINECONE_INDEX", "quickbasket-help")
     monkeypatch.delenv("PINECONE_HOST", raising=False)
     monkeypatch.setattr(langchain_google_genai, "GoogleGenerativeAIEmbeddings", FakeEmbeddings)
     monkeypatch.setattr(pinecone, "Pinecone", FakePinecone)
@@ -183,7 +183,7 @@ def test_K4b_search_uses_configured_server_side_pinecone_setup(monkeypatch) -> N
     )
 
     assert captured["credentials"] == {"api_key": "pinecone-test-key"}
-    assert captured["index_name"] == "quickbasket_help"
+    assert captured["index_name"] == "quickbasket-help"
     assert captured["embeddings"] == {
         "model": "gemini-embedding-001",
         "google_api_key": "test-key",
@@ -198,10 +198,10 @@ def test_K5a_rebuild_index_clears_and_reports_pages_and_chunks() -> None:
 
     client = FakePineconeClient()
     embeddings = fake_embeddings()
-    index = client.Index("quickbasket_help")
+    index = client.Index("quickbasket-help")
     index.upsert([{"id": "stale-page", "values": [1.0] * 64, "metadata": {"text": "old"}}])
 
-    result = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    result = build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
 
     expected_chunks = split_pages(load_help_pages("data/help"))
     assert result == {"pages": 20, "chunks": len(expected_chunks)}
@@ -215,10 +215,10 @@ def test_K5b_rebuild_index_twice_gives_same_counts_no_duplicates() -> None:
     client = FakePineconeClient()
     embeddings = fake_embeddings()
 
-    first = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
-    first_ids = set(client.indexes["quickbasket_help"].vectors)
-    second = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
-    second_ids = set(client.indexes["quickbasket_help"].vectors)
+    first = build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
+    first_ids = set(client.indexes["quickbasket-help"].vectors)
+    second = build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
+    second_ids = set(client.indexes["quickbasket-help"].vectors)
 
     assert first == second
     assert first["pages"] == 20
@@ -232,8 +232,8 @@ def test_K6a_search_returns_top_3_with_text_source_and_score() -> None:
 
     client = FakePineconeClient()
     embeddings = fake_embeddings()
-    build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
-    search = HelpSearch(client, embeddings, collection="quickbasket_help", min_score=-1.0)
+    build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
+    search = HelpSearch(client, embeddings, collection="quickbasket-help", min_score=-1.0)
 
     query = (
         "We deliver across Karachi, including Gulshan-e-Iqbal, Gulistan-e-Jauhar, "
@@ -259,8 +259,8 @@ def test_K6b_search_finds_login_help_chunk() -> None:
 
     client = FakePineconeClient()
     embeddings = fake_embeddings()
-    build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
-    search = HelpSearch(client, embeddings, collection="quickbasket_help", min_score=0.6)
+    build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
+    search = HelpSearch(client, embeddings, collection="quickbasket-help", min_score=0.6)
 
     result = search.search(
         "Log in with your customer ID and the last 4 digits of your phone number."
@@ -281,8 +281,8 @@ def test_K7a_below_cutoff_returns_not_found() -> None:
 
     client = FakePineconeClient()
     embeddings = fake_embeddings()
-    build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
-    search = HelpSearch(client, embeddings, collection="quickbasket_help", min_score=0.6)
+    build_index(client, embeddings, collection="quickbasket-help", folder="data/help")
+    search = HelpSearch(client, embeddings, collection="quickbasket-help", min_score=0.6)
 
     result = search.search("Can you repair my laptop screen?")
 
@@ -311,7 +311,7 @@ def test_K8a_search_error_returns_clear_error_no_crash() -> None:
 def test_K5c_cli_rebuild_index_uses_config_and_prints_counts(monkeypatch, capsys) -> None:
     from copilot import cli
 
-    index = FakePineconeClient().Index("quickbasket_help")
+    index = FakePineconeClient().Index("quickbasket-help")
     monkeypatch.setattr(cli, "get_embeddings", fake_embeddings)
     monkeypatch.setattr(cli, "get_vector_client", lambda: index)
 

@@ -176,7 +176,7 @@ class FakePineconeClient:
         return [{"name": name} for name in self.indexes]
 
 
-def memory_pinecone(index_name: str = "quickbasket_help") -> FakePineconeIndex:
+def memory_pinecone(index_name: str = "quickbasket-help") -> FakePineconeIndex:
     """Return an in-memory fake Pinecone index (no network)."""
     return FakePineconeClient().Index(index_name)
 

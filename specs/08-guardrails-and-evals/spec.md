@@ -1,7 +1,7 @@
 # Spec: Guardrails and evals
 
 - Feature: 08-guardrails-and-evals
-- Status: Draft
+- Status: In review (code+tests done; real eval run pending)
 
 > A spec says WHAT and WHY. No code, file names, or libraries.
 

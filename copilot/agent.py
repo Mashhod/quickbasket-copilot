@@ -447,7 +447,7 @@ def build_agent(
         },
     )
     refund_limit = ToolCallLimitMiddleware(
-        tool_name="issue_refund",
+        tool_name="request_refund",
         thread_limit=MAX_REFUND_CALLS_PER_CHAT,
         run_limit=None,
         exit_behavior="end",

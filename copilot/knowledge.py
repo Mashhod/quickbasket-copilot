@@ -8,7 +8,7 @@ from typing import Any, Iterator
 from langchain_core.documents import Document
 
 DEFAULT_FOLDER = "data/help"
-DEFAULT_COLLECTION = "quickbasket_help"
+DEFAULT_COLLECTION = "quickbasket-help"
 DEFAULT_MAX_CHARS = 800
 OVERLAP_CHARS = 100
 FALLBACK_HEADING = "Overview"
@@ -156,10 +156,27 @@ def build_index(
     ]
 
     delete = getattr(index, "delete", None)
-    if callable(delete):
-        delete(delete_all=True)
-    for start in range(0, len(vectors), 100):
-        index.upsert(vectors=vectors[start : start + 100])
+    try:
+        if callable(delete):
+            try:
+                delete(delete_all=True)
+            except Exception as delete_exc:
+                # Ignore "not found" errors - namespace may not exist yet on first run
+                delete_msg = str(delete_exc).lower()
+                if "not found" not in delete_msg and "namespace" not in delete_msg:
+                    raise
+        for start in range(0, len(vectors), 100):
+            index.upsert(vectors=vectors[start : start + 100])
+    except Exception as exc:
+        message = str(exc)
+        if "document schema" in message.lower() or "documents API" in message:
+            raise RuntimeError(
+                "Pinecone index is a document-schema/integrated index, but this project uses "
+                "Gemini embeddings + vector upsert/query. Create a dense vector index "
+                f"(name={collection}, dimension={len(embedded[0]) if embedded else '768'}, metric=cosine) "
+                "and point PINECONE_INDEX/PINECONE_HOST to it."
+            ) from exc
+        raise
     return {"pages": len(pages), "chunks": len(chunks)}
 
 

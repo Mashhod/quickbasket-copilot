@@ -318,13 +318,13 @@ def test_A7b_missing_order_returns_same_not_found_answer() -> None:
     agent_other, _search, _desk, _store, model_other = make_agent(
         replies=[
             {"tool_calls": [{"name": "get_order", "args": {"order_id": "QB-1002"}, "id": "c1"}]},
-            "No order found with ID QB-1002.",
+            "No order found in your account.",
         ]
     )
     agent_missing, _search2, _desk2, _store2, model_missing = make_agent(
         replies=[
             {"tool_calls": [{"name": "get_order", "args": {"order_id": "QB-9999"}, "id": "c1"}]},
-            "No order found with ID QB-9999.",
+            "No order found in your account.",
         ]
     )
 
@@ -333,10 +333,10 @@ def test_A7b_missing_order_returns_same_not_found_answer() -> None:
 
     other_tool = [m for m in model_other.calls[-1] if getattr(m, "type", "") == "tool"]
     missing_tool = [m for m in model_missing.calls[-1] if getattr(m, "type", "") == "tool"]
-    assert str(getattr(other_tool[-1], "content", "")) == "No order found with ID QB-1002."
-    assert str(getattr(missing_tool[-1], "content", "")) == "No order found with ID QB-9999."
-    assert other["reply"] == "No order found with ID QB-1002."
-    assert missing["reply"] == "No order found with ID QB-9999."
+    assert str(getattr(other_tool[-1], "content", "")) == "No order found in your account."
+    assert str(getattr(missing_tool[-1], "content", "")) == "No order found in your account."
+    assert other["reply"] == "No order found in your account."
+    assert missing["reply"] == "No order found in your account."
 
 
 def test_A5a_help_answer_uses_search_results_and_names_source() -> None:
@@ -650,7 +650,7 @@ def test_T8d_request_refund_other_customer_order_refused_safely(tmp_path) -> Non
     tool_messages = [m for m in model.calls[-1] if getattr(m, "type", "") == "tool"]
     payload = json.loads(str(getattr(tool_messages[-1], "content", "")))
     assert payload["result"] == "refused"
-    assert payload["message"] == "Order not found."
+    assert payload["message"] == "No order found in your account."
     assert "QB-1001" not in result["reply"] or "No order found" in result["reply"]
     assert store.list_refunds() == []
     assert desk.open_tickets() == []

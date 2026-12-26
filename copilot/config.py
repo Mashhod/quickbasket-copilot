@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 STORE_DATE = "2026-12-21"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
 DEFAULT_EMBEDDING_DIM = 768
-DEFAULT_PINECONE_INDEX = "quickbasket_help"
+DEFAULT_PINECONE_INDEX = "quickbasket-help"
 
 
 def get_model() -> Any:

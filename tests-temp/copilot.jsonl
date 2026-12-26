@@ -1,0 +1,2 @@
+{"time": "2026-12-26T16:22:17", "level": "INFO", "event": "ticket_created", "ticket_id": "T-0001", "reason": "tool_error", "priority": "normal", "customer_id": "C-101"}
+{"time": "2026-12-26T16:22:17", "level": "INFO", "event": "escalated", "reason": "tool_error", "ticket_id": "T-0001", "customer_id": "C-101"}

@@ -1,7 +1,7 @@
 # Plan: Guardrails and evals
 
 - Feature: `08-guardrails-and-evals`
-- Status: Draft
+- Status: In review (code+tests done; real eval run pending)
 - Spec: `specs/08-guardrails-and-evals/spec.md`
 
 > A plan says HOW. Do not add new rules here. If a rule is missing, add it to the spec first.
