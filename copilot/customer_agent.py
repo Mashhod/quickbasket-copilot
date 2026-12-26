@@ -196,10 +196,10 @@ def build_customer_agent(
         customer_id = runtime.context.customer_id
         normalized = normalize_order_id(order_id) or order_id
         if not _order_belongs_to_customer(store, customers, customer_id, order_id):
-            return "No order found."
+            return "No order found in your account."
         result = store.get_order(order_id)
         if result is None:
-            return "No order found."
+            return "No order found in your account."
         return _as_text(result)
 
     @tool
