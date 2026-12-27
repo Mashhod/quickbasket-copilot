@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import secrets
+import time
 from pathlib import Path
 from typing import Any
 
@@ -85,6 +87,11 @@ def create_app(
     sessions: dict[str, dict[str, str]] = {}
     customers_map = customers or load_customers()
     configured_origin = frontend_origin or "http://localhost:3000"
+    limit = int(max_messages if max_messages is not None else os.getenv("MAX_MESSAGES_PER_10_MIN", "20"))
+    window_seconds = 10 * 60
+    chat_windows: dict[str, list[float]] = {}
+    login_failures: dict[str, list[float]] = {}
+    login_locked_until: dict[str, float] = {}
     agent = None
     if model is not None and store is not None and desk is not None and search is not None:
         agent = build_customer_agent(
@@ -118,9 +125,23 @@ def create_app(
     def login(payload: dict[str, Any]) -> dict[str, str]:
         customer_id = str(payload.get("customer_id", ""))
         last4 = str(payload.get("last4", ""))
+        now = time.monotonic()
+        locked_until = login_locked_until.get(customer_id)
+        if locked_until is not None and now < locked_until:
+            log_event(log_path, "login", "WARNING", customer_id=customer_id, ok=False, locked=True)
+            raise HTTPException(status_code=429, detail="Too many wrong login attempts. Please try again later.")
+
         if not check_login(customers_map, customer_id, last4):
+            failures = [ts for ts in login_failures.get(customer_id, []) if now - ts < window_seconds]
+            failures.append(now)
+            login_failures[customer_id] = failures
+            if len(failures) >= 5:
+                login_locked_until[customer_id] = now + window_seconds
             log_event(log_path, "login", "WARNING", customer_id=customer_id, ok=False)
             raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
+
+        login_failures.pop(customer_id, None)
+        login_locked_until.pop(customer_id, None)
         token = secrets.token_urlsafe(32)
         sessions[token] = {"customer_id": customer_id}
         customer = customers_map[customer_id]
@@ -146,6 +167,16 @@ def create_app(
         chat_id = str(payload.get("chat_id", ""))
         message = str(payload.get("message", ""))
         customer_id = session["customer_id"]
+
+        now = time.monotonic()
+        timestamps = [ts for ts in chat_windows.get(customer_id, []) if now - ts < window_seconds]
+        if len(timestamps) >= limit:
+            chat_windows[customer_id] = timestamps
+            log_event(log_path, "rate_limited", "WARNING", customer_id=customer_id)
+            raise HTTPException(status_code=429, detail="Too many messages. Please wait a few minutes and try again.")
+        timestamps.append(now)
+        chat_windows[customer_id] = timestamps
+
         log_event(log_path, "message_in", "INFO", customer_id=customer_id, thread_id=f"{customer_id}:{chat_id}", text=message)
 
         handover_ticket = _make_handover_ticket(desk, customer_id, message)

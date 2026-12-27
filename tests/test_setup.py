@@ -40,7 +40,7 @@ def test_setup_phase2_fake_embeddings_are_deterministic() -> None:
 
 
 def test_setup_phase2_memory_pinecone_upsert_and_query() -> None:
-    index = memory_pinecone("quickbasket_help")
+    index = memory_pinecone("quickbasket-help")
     index.upsert(
         [
             {
@@ -90,7 +90,7 @@ def test_setup_phase2_config_reads_pinecone_and_embedding_settings(monkeypatch) 
     monkeypatch.setenv("EMBEDDING_MODEL", "gemini-embedding-001")
     monkeypatch.setenv("EMBEDDING_DIM", "768")
     monkeypatch.setenv("PINECONE_API_KEY", "pinecone-test-key")
-    monkeypatch.setenv("PINECONE_INDEX", "quickbasket_help")
+    monkeypatch.setenv("PINECONE_INDEX", "quickbasket-help")
     monkeypatch.delenv("PINECONE_HOST", raising=False)
 
     import langchain_google_genai
@@ -109,6 +109,6 @@ def test_setup_phase2_config_reads_pinecone_and_embedding_settings(monkeypatch) 
         "output_dimensionality": 768,
     }
     assert captured["pinecone"] == {"api_key": "pinecone-test-key"}
-    assert captured["index_name"] == "quickbasket_help"
+    assert captured["index_name"] == "quickbasket-help"
     assert isinstance(index, FakeIndex)
-    assert index.name == "quickbasket_help"
+    assert index.name == "quickbasket-help"
