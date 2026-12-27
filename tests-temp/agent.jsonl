@@ -46,3 +46,17 @@
 {"time": "2026-12-26T18:54:45", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
 {"time": "2026-12-26T19:05:40", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 0, "thread_id": "test-thread"}
 {"time": "2026-12-26T19:05:40", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-26T19:06:41", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 0, "thread_id": "test-thread"}
+{"time": "2026-12-26T19:06:41", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-26T19:30:27", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 0, "thread_id": "test-thread"}
+{"time": "2026-12-26T19:30:27", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-27T15:53:49", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 0, "thread_id": "test-thread"}
+{"time": "2026-12-27T15:53:49", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-27T16:55:49", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 0, "thread_id": "test-thread"}
+{"time": "2026-12-27T16:55:49", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-27T16:58:07", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 16, "thread_id": "test-thread"}
+{"time": "2026-12-27T16:58:07", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-27T17:01:11", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 0, "thread_id": "test-thread"}
+{"time": "2026-12-27T17:01:11", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}
+{"time": "2026-12-27T17:02:57", "level": "INFO", "event": "tool_call", "tool": "get_order", "args": {"order_id": "qb1001"}, "ok": true, "ms": 14, "thread_id": "test-thread"}
+{"time": "2026-12-27T17:02:57", "level": "INFO", "event": "message_out", "text": "Found the order.", "thread_id": "test-thread"}

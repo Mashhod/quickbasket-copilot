@@ -93,8 +93,8 @@ def executed_refund_calls(model: ScriptedChatModel) -> list[str]:
     for call_messages in model.calls:
         for msg in call_messages:
             if getattr(msg, "type", "") == "tool" and getattr(msg, "name", "") == "request_refund":
-                content = str(getattr(msg, "content", ""))
-                if "limit reached" in content.lower():
+                content = str(getattr(msg, "content", "")).lower()
+                if getattr(msg, "status", "") == "error" or "limit reached" in content or "limit exceeded" in content:
                     continue
                 tool_id = str(getattr(msg, "tool_call_id", ""))
                 if tool_id and tool_id not in ids:
