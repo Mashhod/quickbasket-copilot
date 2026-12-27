@@ -1,7 +1,7 @@
 # Spec: Guardrails and evals
 
 - Feature: 08-guardrails-and-evals
-- Status: In review (code+tests done; real eval run pending)
+- Status: Done (code+tests green; real eval E1 20/20, E2 9/10, E3 10/10)
 
 > A spec says WHAT and WHY. No code, file names, or libraries.
 
