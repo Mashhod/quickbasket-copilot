@@ -67,7 +67,13 @@ def _make_handover_ticket(desk: Any, customer_id: str, message: str) -> dict[str
         )
     except Exception:
         return None
-    return _safe_ticket_payload(created if isinstance(created, dict) else None)
+    if not isinstance(created, dict) or not created.get("ok"):
+        return None
+    # normalize to include ticket_id/status at top-level
+    ticket = {"ticket_id": created.get("ticket_id"), "status": created.get("status", "open")}
+    if ticket["ticket_id"]:
+        return ticket
+    return _safe_ticket_payload(created)
 
 
 def create_app(
@@ -81,10 +87,13 @@ def create_app(
     max_messages: int | None = None,
 ) -> FastAPI:
     """Create the customer-facing FastAPI app."""
+    import time
+
     app = FastAPI()
     sessions: dict[str, dict[str, str]] = {}
     customers_map = customers or load_customers()
     configured_origin = frontend_origin or "http://localhost:3000"
+    configured_max_messages = 20 if max_messages is None else max_messages
     agent = None
     if model is not None and store is not None and desk is not None and search is not None:
         agent = build_customer_agent(
@@ -118,9 +127,26 @@ def create_app(
     def login(payload: dict[str, Any]) -> dict[str, str]:
         customer_id = str(payload.get("customer_id", ""))
         last4 = str(payload.get("last4", ""))
+        now = time.monotonic()
+        failures = app.state.login_failures.setdefault(customer_id, [])
+        # drop failures older than 10 minutes
+        failures[:] = [t for t in failures if now - t < 600]
+        locked_until = app.state.login_locked_until.get(customer_id, 0)
+        if locked_until > now:
+            raise HTTPException(status_code=429, detail="Too many wrong login attempts. Please try again in 10 minutes.")
+
         if not check_login(customers_map, customer_id, last4):
+            failures.append(now)
+            failures[:] = [t for t in failures if now - t < 600]
             log_event(log_path, "login", "WARNING", customer_id=customer_id, ok=False)
+            if len(failures) >= 5:
+                app.state.login_locked_until[customer_id] = now + 600
+            # Return 401 for the failed attempt itself; next attempt within lock window returns 429.
             raise HTTPException(status_code=401, detail="Wrong customer ID or digits.")
+
+        # successful login clears failure window
+        app.state.login_failures[customer_id] = []
+        app.state.login_locked_until.pop(customer_id, None)
         token = secrets.token_urlsafe(32)
         sessions[token] = {"customer_id": customer_id}
         customer = customers_map[customer_id]
@@ -146,6 +172,13 @@ def create_app(
         chat_id = str(payload.get("chat_id", ""))
         message = str(payload.get("message", ""))
         customer_id = session["customer_id"]
+        now = time.monotonic()
+        times = app.state.message_times.setdefault(customer_id, [])
+        times[:] = [t for t in times if now - t < 600]
+        if len(times) >= configured_max_messages:
+            log_event(log_path, "rate_limited", "WARNING", customer_id=customer_id)
+            raise HTTPException(status_code=429, detail="You have sent too many messages. Please wait a few minutes and try again.")
+        times.append(now)
         log_event(log_path, "message_in", "INFO", customer_id=customer_id, thread_id=f"{customer_id}:{chat_id}", text=message)
 
         handover_ticket = _make_handover_ticket(desk, customer_id, message)
@@ -233,6 +266,9 @@ def create_app(
     app.state.search = search
     app.state.customers = customers_map
     app.state.log_path = log_path
-    app.state.max_messages = max_messages
+    app.state.max_messages = configured_max_messages
     app.state.blocked_counts = {}
+    app.state.login_failures = {}
+    app.state.login_locked_until = {}
+    app.state.message_times = {}
     return app
